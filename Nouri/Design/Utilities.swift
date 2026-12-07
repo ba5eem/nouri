@@ -72,42 +72,69 @@ enum Keyboard {
 struct NumberField: View {
     let title: String
     @Binding var value: Double?
+    let range: ClosedRange<Double>
     var unit: String = ""
     var allowsDecimal: Bool = true
     var prompt: String = "Not set"
+    var onValidationChange: (Bool) -> Void = { _ in }
 
     @State private var text = ""
+    @State private var isInvalid = false
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack {
-            Text(title).foregroundStyle(Palette.ink)
-            Spacer()
-            TextField(prompt, text: $text)
-                .keyboardType(allowsDecimal ? .decimalPad : .numberPad)
-                .multilineTextAlignment(.trailing)
-                .focused($focused)
-                .frame(maxWidth: 110)
-                .foregroundStyle(Palette.ink)
-            if !unit.isEmpty {
-                Text(unit).foregroundStyle(Palette.ink2)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title).foregroundStyle(Palette.ink)
+                Spacer()
+                TextField(prompt, text: Binding(get: { text }, set: updateText))
+                    .keyboardType(allowsDecimal ? .decimalPad : .numberPad)
+                    .multilineTextAlignment(.trailing)
+                    .focused($focused)
+                    .frame(maxWidth: 110)
+                    .foregroundStyle(Palette.ink)
+                if !unit.isEmpty {
+                    Text(unit).foregroundStyle(Palette.ink2)
+                }
+            }
+            if isInvalid {
+                let minimum = range.lowerBound.formatted()
+                let maximum = range.upperBound.formatted()
+                Text(allowsDecimal
+                     ? "Enter a number from \(minimum) to \(maximum)."
+                     : "Enter a whole number from \(minimum) to \(maximum).")
+                    .font(Typo.caption)
+                    .foregroundStyle(Palette.ink2)
             }
         }
-        .onAppear { text = NumberField.format(value, decimal: allowsDecimal) }
+        .onAppear { showValue(value) }
         .onChange(of: value) { _, newValue in
-            if !focused { text = NumberField.format(newValue, decimal: allowsDecimal) }
-        }
-        .onChange(of: text) { _, newText in
-            let cleaned = newText.replacingOccurrences(of: ",", with: ".")
-            if cleaned.isEmpty { value = nil } else if let number = Double(cleaned) { value = number }
+            if !focused { showValue(newValue) }
         }
         .accessibilityElement(children: .combine)
     }
 
-    static func format(_ value: Double?, decimal: Bool) -> String {
-        guard let value else { return "" }
-        if !decimal || value.rounded() == value { return String(Int(value.rounded())) }
-        return String(format: "%.1f", value)
+    private func updateText(_ newText: String) {
+        text = newText
+        if newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            setInvalid(false)
+            value = nil
+        } else if let number = NumberInput.parse(newText, in: range, allowsDecimal: allowsDecimal) {
+            setInvalid(false)
+            value = number
+        } else {
+            setInvalid(true)
+        }
+    }
+
+    private func showValue(_ number: Double?) {
+        text = NumberInput.editText(number, allowsDecimal: allowsDecimal)
+        setInvalid(number.map { !range.contains($0) } ?? false)
+    }
+
+    private func setInvalid(_ invalid: Bool) {
+        isInvalid = invalid
+        onValidationChange(!invalid)
     }
 }
 

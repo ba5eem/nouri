@@ -65,7 +65,8 @@ enum MyPlateCalculator {
     static func targets(for profile: Profile) -> PlateTargets {
         guard let sex = profile.sex, let age = profile.age,
               let heightCm = profile.heightCm, let weightKg = profile.weightKg,
-              age >= 3, heightCm > 0, weightKg > 0 else { return .fallback }
+              (3...130).contains(age), (1...333).contains(heightCm),
+              weightKg > 0, weightKg <= 1001 else { return .fallback }
 
         let female = sex == .female
         let w = weightKg

@@ -155,11 +155,11 @@ struct EditMealSheet: View {
                             .frame(width: 26, height: 26)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(food.name).font(Typo.headline).foregroundStyle(Palette.ink)
-                            Text(food.portionDescription + (food.eatenFraction < 1 ? " · ate \(Int((food.eatenFraction * 100).rounded()))%" : ""))
+                            Text(food.portionDescription + (food.eatenFraction < 1 ? " · ate \((food.eatenFraction * 100).integerText())%" : ""))
                                 .font(Typo.callout).foregroundStyle(Palette.ink2)
                         }
                         Spacer(minLength: 0)
-                        Text("\(Int(food.grams.rounded())) g").font(Typo.caption.monospacedDigit()).foregroundStyle(Palette.ink2)
+                        Text("\(food.grams.integerText()) g").font(Typo.caption.monospacedDigit()).foregroundStyle(Palette.ink2)
                     }
                 }
                 .accessibilityHint("Change the portion, count or grams")
@@ -214,7 +214,7 @@ struct EditMealSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                LabeledContent("How much of the meal did you eat?", value: "\(Int((entry.eatenShare * 100).rounded()))%")
+                LabeledContent("How much of the meal did you eat?", value: "\((entry.eatenShare * 100).integerText())%")
                     .font(Typo.callout)
                 Slider(value: Binding(get: { entry.eatenShare }, set: { value in
                     for food in entry.foods { food.eatenFraction = value }
@@ -239,7 +239,7 @@ struct EditMealSheet: View {
     private var nutritionSection: some View {
         let n = entry.nutrients
         return Section("Nutrition") {
-            row("Energy", "\(Int(n.calories.rounded())) kcal")
+            row("Energy", "\(n.calories.integerText()) kcal")
             ForEach(FoodGroup.plateGroups) { g in
                 row(g.name, "\(format(n.amount(for: g))) \(g.unit)", shape: g)
             }
@@ -331,7 +331,7 @@ private struct LeftoverRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            LabeledContent(food.name.shortFoodName, value: "ate \(Int((food.eatenFraction * 100).rounded()))%")
+            LabeledContent(food.name.shortFoodName, value: "ate \((food.eatenFraction * 100).integerText())%")
                 .font(Typo.callout)
             Slider(value: $food.eatenFraction, in: 0...1, step: 0.05) { Text(food.name) } onEditingChanged: { editing in
                 if !editing { onCommit() }

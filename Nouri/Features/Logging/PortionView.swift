@@ -17,7 +17,10 @@ struct PortionView: View {
 
     @State private var mode: Mode = .portion
     @State private var grams: Double? = nil
+    @State private var isGramsInputValid = true
     @Environment(\.dismiss) private var dismiss
+
+    private let gramsRange: ClosedRange<Double> = 1...100_000
 
     private var chosenGrams: Double {
         mode == .grams ? (grams ?? 0) : portion.grams * quantity
@@ -65,7 +68,8 @@ struct PortionView: View {
         .safeAreaInset(edge: .bottom) {
             Button {
                 if mode == .grams {
-                    onDone(Portion.gram, max(1, grams ?? 0))
+                    guard let grams, isGramsInputValid, gramsRange.contains(grams) else { return }
+                    onDone(Portion.gram, grams)
                 } else {
                     onDone(portion, quantity)
                 }
@@ -73,7 +77,7 @@ struct PortionView: View {
                 Text(confirmTitle).frame(maxWidth: .infinity)
             }
             .buttonStyle(SlabButtonStyle())
-            .disabled(mode == .grams && (grams ?? 0) <= 0)
+            .disabled(mode == .grams && (!isGramsInputValid || !gramsRange.contains(grams ?? 0)))
             .padding(Spacing.screen)
             .background(Palette.canvas.opacity(0.95))
         }
@@ -132,7 +136,7 @@ struct PortionView: View {
             @unknown default: break
             }
         }
-        Text("About \(Int((portion.grams * quantity).rounded())) g")
+        Text("About \((portion.grams * quantity).integerText()) g")
             .font(Typo.callout).foregroundStyle(Palette.ink2)
             .frame(maxWidth: .infinity)
     }
@@ -140,7 +144,9 @@ struct PortionView: View {
     private var gramsField: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             SectionLabel(text: "Weight")
-            NumberField(title: "Grams", value: $grams, unit: "g", allowsDecimal: false, prompt: "0")
+            NumberField(title: "Grams", value: $grams, range: gramsRange,
+                        unit: "g", allowsDecimal: false, prompt: "0",
+                        onValidationChange: { isGramsInputValid = $0 })
                 .font(Typo.title2)
                 .padding(Spacing.m)
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.surface))
@@ -178,7 +184,7 @@ struct PortionView: View {
             HStack {
                 Text("Energy").font(Typo.body).foregroundStyle(Palette.ink)
                 Spacer()
-                Text("\(Int(nutrients.calories.rounded())) kcal").font(Typo.body.monospacedDigit()).foregroundStyle(Palette.ink2)
+                Text("\(nutrients.calories.integerText()) kcal").font(Typo.body.monospacedDigit()).foregroundStyle(Palette.ink2)
             }
             .accessibilityElement(children: .combine)
         }

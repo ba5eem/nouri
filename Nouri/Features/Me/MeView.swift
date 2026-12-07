@@ -161,19 +161,19 @@ struct MeView: View {
             }
             NumberField(title: "Age", value: Binding(
                 get: { store.profile.age.map(Double.init) },
-                set: { store.profile.age = $0.map { Int($0) } }
-            ), unit: "years", allowsDecimal: false)
+                set: { store.profile.age = $0.flatMap { Int(exactly: $0) } }
+            ), range: 1...130, unit: "years", allowsDecimal: false)
 
             if store.profile.units == .metric {
-                NumberField(title: "Height", value: $store.profile.heightCm, unit: "cm", allowsDecimal: false)
-                NumberField(title: "Weight", value: $store.profile.weightKg, unit: "kg")
+                NumberField(title: "Height", value: $store.profile.heightCm, range: 1...333, unit: "cm", allowsDecimal: false)
+                NumberField(title: "Weight", value: $store.profile.weightKg, range: 0.1...1000, unit: "kg")
             } else {
-                NumberField(title: "Height, feet", value: feetBinding, unit: "ft", allowsDecimal: false)
-                NumberField(title: "Height, inches", value: inchesBinding, unit: "in", allowsDecimal: false, prompt: "0")
+                NumberField(title: "Height, feet", value: feetBinding, range: 0...10, unit: "ft", allowsDecimal: false)
+                NumberField(title: "Height, inches", value: inchesBinding, range: 0...11, unit: "in", allowsDecimal: false, prompt: "0")
                 NumberField(title: "Weight", value: Binding(
                     get: { store.profile.weightKg.map { ($0 * 2.20462 * 10).rounded() / 10 } },
                     set: { store.profile.weightKg = $0.map { $0 / 2.20462 } }
-                ), unit: "lb")
+                ), range: 0.1...2205, unit: "lb")
             }
 
             Picker("Activity", selection: $store.profile.activity) {

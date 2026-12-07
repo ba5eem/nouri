@@ -25,13 +25,13 @@ enum PDFExport {
                 else if entry.foods.isEmpty { foods = entry.note.isEmpty ? "Photo (\(entry.itemCount) items)" : entry.note }
                 else {
                     foods = entry.sortedFoods.map { f in
-                        let eaten = f.eatenFraction < 1 ? " (ate \(Int(f.eatenFraction * 100))%)" : ""
+                        let eaten = f.eatenFraction < 1 ? " (ate \((f.eatenFraction * 100).integerText(rounding: .towardZero))%)" : ""
                         return "\(f.name) — \(f.portionDescription)\(eaten)"
                     }.joined(separator: "\n")
                 }
                 func f(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0...1))) }
                 return [entry.day.formatted(.dateTime.month(.abbreviated).day().year()), entry.meal.name, foods,
-                        String(Int(n.calories.rounded())), f(n.fruit), f(n.vegetables), f(n.grains), f(n.protein), f(n.dairy)]
+                        n.calories.integerText(), f(n.fruit), f(n.vegetables), f(n.grains), f(n.protein), f(n.dairy)]
             }
 
         let renderer = UIGraphicsPDFRenderer(bounds: page)

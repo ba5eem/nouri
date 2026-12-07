@@ -20,6 +20,12 @@ final class MyPlateCalculatorTests: XCTestCase {
         XCTAssertEqual(MyPlateCalculator.targets(for: profile(.female, age: 2, cm: 85, kg: 12)), .fallback)
     }
 
+    func testOutOfRangeSavedValuesUseDefaults() {
+        XCTAssertEqual(MyPlateCalculator.targets(for: profile(.female, age: .max, cm: 165, kg: 60)), .fallback)
+        XCTAssertEqual(MyPlateCalculator.targets(for: profile(.female, age: 30, cm: 1e30, kg: 60)), .fallback)
+        XCTAssertEqual(MyPlateCalculator.targets(for: profile(.female, age: 30, cm: 165, kg: .infinity)), .fallback)
+    }
+
     func testAdultFemaleLowActive() {
         // EER = 354 − 6.91·30 + 1.12·(9.36·60 + 726·1.65) = 2117.34
         let t = MyPlateCalculator.targets(for: profile(.female, age: 30, cm: 165, kg: 60))

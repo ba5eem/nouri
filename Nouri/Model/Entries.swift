@@ -114,7 +114,7 @@ final class LoggedFood {
     var nutrients: Nutrients { per100g.scaled(grams / 100) }
 
     var portionDescription: String {
-        if isGrams { return "\(Int(quantity.rounded())) g" }
+        if isGrams { return "\(quantity.integerText()) g" }
         let q = Fractions.format(quantity)
         return quantity == 1 ? portionLabel : "\(q) × \(portionLabel)"
     }
@@ -123,7 +123,7 @@ final class LoggedFood {
 enum Fractions {
     /// 0.5 → "½", 1.5 → "1½", 2 → "2".
     static func format(_ value: Double) -> String {
-        let whole = Int(value)
+        guard let whole = Int(exactly: value.rounded(.towardZero)) else { return "—" }
         let rest = value - Double(whole)
         let glyph: String
         switch rest {

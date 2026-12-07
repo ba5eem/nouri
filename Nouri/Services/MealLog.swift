@@ -173,6 +173,6 @@ struct DraftFood: Identifiable {
     var grams: Double { portion.grams * quantity }
     var nutrients: Nutrients { food.per100g.scaled(grams / 100) }
     var amountDescription: String {
-        portion.label == Portion.gramsLabel ? "\(Int(quantity.rounded())) g" : "\(Fractions.format(quantity)) × \(portion.label)"
+        portion.label == Portion.gramsLabel ? "\(quantity.integerText()) g" : "\(Fractions.format(quantity)) × \(portion.label)"
     }
 }
