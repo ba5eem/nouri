@@ -55,7 +55,7 @@ Status key:
 | 20 | Profile: sex, age, height, weight (metric or US) and activity. | Me → About you. Typed number fields (ft + in or cm; lb or kg). | ✅ |
 | 21 | Life stage: pregnant (trimester), breastfeeding (first/second 6 months), neither. | Me → About you. | ✅ |
 | 22 | Diet plan: USDA MyPlate or Mediterranean. | Me → Plan. | ✅ |
-| 23 | Targets calculated from the profile (DRI EER, USDA tables). Calorie target shown, not editable. | `MyPlateCalculator` is a line-for-line port and is unit-tested. The target is pinned at the top of Me (with the five daily amounts), updates live as the profile changes, and has no edit control. Also shown in Insights. | ✅ |
+| 23 | Targets calculated from the profile (DRI EER, USDA tables). Calorie target shown, not editable. | `MyPlateCalculator` uses the 2005 DRI equations and is unit-tested. The target is pinned at the top of Me (with the five daily amounts), updates live as the profile changes, and has no edit control. Also shown in Insights. | ✅ |
 | 24 | Incomplete profile: default targets plus a banner asking to finish the profile. | `ProfileBanner` on Today and Insights. Tapping it opens Me. | ✅ |
 | 25 | Weight goal (lose/gain) supported by the calculation. | Supported and settable in Me → Plan. | ✅ |
 

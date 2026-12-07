@@ -149,7 +149,13 @@ struct MeView: View {
             Picker("Units", selection: $store.profile.units) {
                 ForEach(UnitSystem.allCases) { Text($0.label).tag($0) }
             }
-            Picker("Sex", selection: $store.profile.sex) {
+            Picker("Sex", selection: Binding(get: { store.profile.sex }, set: { sex in
+                guard sex != store.profile.sex else { return }
+                var profile = store.profile
+                profile.sex = sex
+                profile.lifeStage = .none
+                store.profile = profile
+            })) {
                 Text("Not set").tag(Sex?.none)
                 ForEach(Sex.allCases) { Text($0.label).tag(Sex?.some($0)) }
             }

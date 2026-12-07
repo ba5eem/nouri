@@ -9,10 +9,9 @@ sf = saturated fat g, from USDA FNDDS (tools/fndds_satfat.json, built by tools/f
      The source's "fat" field is FPED *solid fats*, not saturated fat (olive oil = 0, butter = 81 g).
      For the ~100 regional foods not in FNDDS (codes 96xxxxxx), saturated fat is estimated as
      solid fats x the median saturated/solid ratio of matched foods in the same category.
-tf = total fat g (FNDDS), shown in the meal nutrition breakdown.
 as = added sugar g (the source's "sugar" field: FPED added sugars, 4.2 g per teaspoon).
 """
-import json, re, sys
+import json, math, re, sys
 
 # Same clean-up as Portion Size's formatDisplayName (utils/perform-search.js).
 PATTERNS = [
@@ -54,23 +53,24 @@ for f in src:
     for p in f.get("portions", []):
         d = (p.get("description") or "").strip()
         g = p.get("gram_weight")
-        if not d or not g or g <= 0:
+        if not d or not g or not math.isfinite(g) or g <= 0:
             continue
         if d.lower() == "quantity not specified":
             d = "Typical serving"
-        key = (d.lower(), round(g, 1))
+        grams = round(g, 1) or g
+        key = (d.lower(), grams)
         if key in seen:
             continue
         seen.add(key)
-        portions.append([d, round(g, 1)])
+        portions.append([d, grams])
     def r(x, n=3):
         return round(float(x or 0), n)
     hit = fndds.get(str(f["fdc_id"]))
     if hit:
-        sat, total = hit["sat"], hit["total"]
+        sat = hit["sat"]
     else:
         solid = float(m.get("fat") or 0)
-        sat, total = solid * median.get(f.get("category", ""), 0.5), solid
+        sat = solid * median.get(f.get("category", ""), 0.5)
         estimated += 1
     out.append({
         "id": f["fdc_id"],
@@ -85,7 +85,7 @@ for f in src:
         "cal": r(m.get("calories"), 1),
         "fr": r(m.get("fruit")), "veg": r(m.get("vegetable")), "gr": r(m.get("grain")),
         "pro": r(m.get("protein")), "dai": r(m.get("dairy")),
-        "sf": r(sat, 2), "tf": r(total, 2), "as": r(m.get("sugar"), 2),
+        "sf": r(sat, 2), "as": r(m.get("sugar"), 2),
         "po": portions,
     })
 json.dump(out, open("Nouri/Resources/Data/foods.json", "w"), separators=(",", ":"), ensure_ascii=False)
