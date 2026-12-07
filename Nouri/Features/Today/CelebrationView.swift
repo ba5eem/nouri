@@ -87,7 +87,3 @@ struct CelebrationView: View {
         }
     }
 }
-
-extension String {
-    var capitalizedFirst: String { self.prefix(1).uppercased() + String(self.dropFirst()) }
-}

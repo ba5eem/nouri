@@ -10,6 +10,7 @@ struct RootView: View {
     @State private var logRequest: LogRequest?
     @State private var editing: MealEntry?
     @State private var celebration: Celebration?
+    @State private var showTutorial = false
 
     struct LogRequest: Identifiable {
         let id = UUID()
@@ -24,6 +25,10 @@ struct RootView: View {
         var foods: [LoggedFood]
     }
 
+    private var tabs: [NouriTab] {
+        NouriTab.allCases.filter { $0 != .insights || profileStore.profile.showInsights }
+    }
+
     var body: some View {
         ZStack {
             Group {
@@ -33,18 +38,19 @@ struct RootView: View {
                               onAdd: { logRequest = LogRequest(meal: $0, day: .now, camera: false) },
                               onCamera: { logRequest = LogRequest(meal: $0, day: .now, camera: true) },
                               onEdit: { editing = $0 },
-                              onRepeated: { foods, meal in celebrate(foods, meal) })
+                              onRepeated: { foods, meal in celebrate(foods, meal) },
+                              onOpenProfile: { tab = .me })
                 case .diary:
                     DiaryView(onAdd: { meal, day in logRequest = LogRequest(meal: meal, day: day, camera: false) },
                               onEdit: { editing = $0 })
                 case .insights:
-                    InsightsView()
+                    InsightsView(onOpenProfile: { tab = .me })
                 case .me:
                     MeView()
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                NouriTabBar(selection: $tab)
+                NouriTabBar(selection: $tab, tabs: tabs)
                     .padding(.bottom, 4)
             }
 
@@ -73,10 +79,17 @@ struct RootView: View {
         .sheet(item: $editing) { entry in
             EditMealSheet(entry: entry) { meal, day in
                 Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(400))
+                    try? await Task.sleep(for: .milliseconds(450))
                     logRequest = LogRequest(meal: meal, day: day, camera: false)
                 }
             }
+        }
+        .fullScreenCover(isPresented: $showTutorial) { TutorialView() }
+        .onAppear {
+            if !profileStore.hasSeenTutorial { showTutorial = true }
+        }
+        .onChange(of: profileStore.profile.showInsights) { _, show in
+            if !show && tab == .insights { tab = .today }
         }
     }
 
@@ -90,5 +103,5 @@ struct RootView: View {
     RootView()
         .environment(FoodDatabase(foods: []))
         .environment(ProfileStore())
-        .modelContainer(for: [MealEntry.self, LoggedFood.self], inMemory: true)
+        .modelContainer(for: [MealEntry.self, LoggedFood.self, UsageEvent.self], inMemory: true)
 }

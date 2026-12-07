@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import SwiftData
 
 /// Everything eaten in one meal slot on one day.
@@ -10,6 +11,16 @@ final class MealEntry {
     var mealRaw: String = Meal.breakfast.rawValue
     var loggedAt: Date = Date()
     @Attribute(.externalStorage) var photo: Data? = nil
+    /// Words about the meal: a "from memory" description or a photo-only caption.
+    var note: String = ""
+    /// Photo-only entries: how many items are in the picture.
+    var itemCount: Int = 0
+    /// "Did not eat" for this slot.
+    var skipped: Bool = false
+    /// What was left on the plate afterwards.
+    @Attribute(.externalStorage) var leftoverPhoto: Data? = nil
+    /// How it was logged (search, photoTag, photoOnly, memory, recent, usual), for the on-device usage log.
+    var method: String = ""
     @Relationship(deleteRule: .cascade, inverse: \LoggedFood.entry)
     var foods: [LoggedFood] = []
 
@@ -29,10 +40,22 @@ final class MealEntry {
 
     var nutrients: Nutrients { foods.reduce(.zero) { $0 + $1.nutrients } }
 
+    var isPhotoOnly: Bool { foods.isEmpty && photo != nil && !skipped }
+
+    /// Share of the whole meal eaten, averaged over its foods.
+    var eatenShare: Double {
+        guard !foods.isEmpty else { return 1 }
+        return foods.reduce(0) { $0 + $1.eatenFraction } / Double(foods.count)
+    }
+
     var summary: String {
-        let names = sortedFoods.map(\.name)
+        if skipped { return "Didn't eat" }
+        let names = sortedFoods.map { $0.name.shortFoodName }
         switch names.count {
-        case 0: return "Nothing yet"
+        case 0:
+            if !note.isEmpty { return note }
+            if photo != nil { return itemCount > 0 ? "Photo · \(itemCount) items" : "Photo" }
+            return "Nothing yet"
         case 1, 2: return names.joined(separator: " & ")
         default: return "\(names[0]), \(names[1]) +\(names.count - 2)"
         }
@@ -52,9 +75,16 @@ final class LoggedFood {
     var eatenFraction: Double = 1
     var per100g: Nutrients = Nutrients()
     var addedAt: Date = Date()
+    /// Where this food was tagged in the meal photo (0–1 of width and height); −1 when not tagged.
+    var tagX: Double = -1
+    var tagY: Double = -1
     var entry: MealEntry?
 
-    init(food: Food, portion: Portion, quantity: Double, addedAt: Date = .now) {
+    init(food: Food, portion: Portion, quantity: Double, addedAt: Date = .now, tag: CGPoint? = nil) {
+        if let tag {
+            self.tagX = Double(tag.x)
+            self.tagY = Double(tag.y)
+        }
         self.foodID = food.id
         self.name = food.name
         self.portionLabel = portion.label
@@ -75,10 +105,16 @@ final class LoggedFood {
         self.addedAt = addedAt
     }
 
+    var tag: CGPoint? { tagX >= 0 && tagY >= 0 ? CGPoint(x: tagX, y: tagY) : nil }
+
+    /// True when the amount was typed in grams rather than chosen as a portion.
+    var isGrams: Bool { portionLabel == Portion.gramsLabel }
+
     var grams: Double { gramsPerUnit * quantity * eatenFraction }
     var nutrients: Nutrients { per100g.scaled(grams / 100) }
 
     var portionDescription: String {
+        if isGrams { return "\(Int(quantity.rounded())) g" }
         let q = Fractions.format(quantity)
         return quantity == 1 ? portionLabel : "\(q) × \(portionLabel)"
     }
@@ -100,5 +136,19 @@ enum Fractions {
         }
         if glyph.isEmpty { return value.formatted(.number.precision(.fractionLength(0...1))) }
         return whole == 0 ? glyph : "\(whole)\(glyph)"
+    }
+}
+
+/// One thing that happened in the app, kept on the phone for the usage dashboard.
+@Model
+final class UsageEvent {
+    var date: Date = Date()
+    var name: String = ""
+    var detail: String = ""
+
+    init(name: String, detail: String = "", date: Date = .now) {
+        self.name = name
+        self.detail = detail
+        self.date = date
     }
 }

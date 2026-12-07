@@ -8,7 +8,28 @@ cal = kcal, fr/veg/dai = cup-equivalents, gr/pro = ounce-equivalents,
 sf = saturated fat g (the source's "fat" field, as used by Portion Size),
 as = added sugar g (the source's "sugar" field).
 """
-import json, sys
+import json, re, sys
+
+# Same clean-up as Portion Size's formatDisplayName (utils/perform-search.js).
+PATTERNS = [
+    (r"baked, broiled, or roasted", "cooked"), (r"broiled or roasted", "roasted"),
+    (r"baked or broiled", "broiled"), (r"baked or roasted", "baked"),
+    (r", NS as to part and cooking method", ""), (r", NS as to cooking method", ""),
+    (r", NS as to part", ""), (r", NS as to skin eaten", ", (NS skin)"), (r"^NS as to skin eaten", "(NS skin)"),
+]
+
+def display_name(name):
+    for find, rep in PATTERNS:
+        name = re.sub(find, rep, name, flags=re.I)
+    name = name.strip()
+    name = re.sub(r"\s*,\s*", ", ", name)
+    name = re.sub(r",\s*$", "", name)
+    name = re.sub(r"^\s*,", "", name)
+    name = re.sub(r"\s{2,}", " ", name)
+    name = re.sub(r"\(\s+", "(", name)
+    name = re.sub(r"\s+\)", ")", name)
+    name = re.sub(r",\s*\(", " (", name)
+    return name
 
 src = json.load(open(sys.argv[1]))
 out = []
@@ -32,8 +53,10 @@ for f in src:
         return round(float(x or 0), n)
     out.append({
         "id": f["fdc_id"],
-        "n": f["name"],
-        "s": [s for s in f.get("synonyms", []) if s and s.lower() != f["name"].lower()][:6],
+        "n": display_name(f["name"]),
+        "sn": (f.get("simplified_name") or "").strip(),
+        # All synonyms: the tuned ranking gives exact synonym matches the top score.
+        "s": sorted({s.strip().lower() for s in f.get("synonyms", []) if s and s.strip()}),
         "c": f.get("category", ""),
         "t": f.get("foodType", ""),
         "z": f.get("template", ""),

@@ -37,7 +37,7 @@ struct CameraPicker: UIViewControllerRepresentable {
 
 extension UIImage {
     /// A compact JPEG for storing with a meal.
-    func mealPhotoData(maxSide: CGFloat = 1280) -> Data? {
+    func mealPhotoData(maxSide: CGFloat = 1024) -> Data? {
         let scale = min(1, maxSide / max(size.width, size.height))
         let target = CGSize(width: size.width * scale, height: size.height * scale)
         let renderer = UIGraphicsImageRenderer(size: target)

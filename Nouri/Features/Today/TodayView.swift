@@ -12,13 +12,15 @@ struct TodayView: View {
     var onCamera: (Meal) -> Void
     var onEdit: (MealEntry) -> Void
     var onRepeated: ([LoggedFood], Meal) -> Void
+    var onOpenProfile: () -> Void
 
     @State private var now = Date.now
-    private let clock = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
+    private let clock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
     private var today: Date { Calendar.current.startOfDay(for: now) }
     private var todays: [MealEntry] { entries.filter { $0.day == today } }
     private var todaysFoods: [LoggedFood] { todays.flatMap(\.foods) }
+    private var currentEntry: MealEntry? { MealLog.entry(for: currentMeal, on: today, in: entries) }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -27,28 +29,52 @@ struct TodayView: View {
             ScrollView {
                 VStack(spacing: Spacing.l) {
                     header
-                    PlateView(foods: todaysFoods, day: today,
-                              emptyHint: todaysFoods.isEmpty ? "Your plate fills as you eat." : nil)
-                        .frame(maxWidth: 330)
+                    if !profileStore.targets.isPersonal {
+                        ProfileBanner(action: onOpenProfile)
+                            .padding(.horizontal, Spacing.screen)
+                    }
+                    TodayPlate(foods: todaysFoods, day: today, status: slotStatus, current: currentMeal,
+                               pipMood: profileStore.profile.pipEnabled ? pipMood : nil,
+                               onSelect: select)
+                        .frame(maxWidth: 360)
                         .padding(.horizontal, Spacing.l)
-                    mealRow
-                    usualCard
-                    Spacer(minLength: 150)
+                    if !loggedEntries.isEmpty { mealCards }
+                    limitNote
+                    usualChips
+                    Spacer(minLength: 230)
                 }
-                .padding(.top, Spacing.s)
+                .padding(.top, Spacing.m)
             }
             .scrollIndicators(.hidden)
 
-            AddMealButton(meal: currentMeal, onAdd: { onAdd(currentMeal) }, onCamera: { onCamera(currentMeal) })
-                .padding(.horizontal, Spacing.screen)
-                .padding(.bottom, 96)
+            bottomControls
         }
         .onReceive(clock) { now = $0 }
     }
 
+    // MARK: State
+
+    private var slotStatus: [Meal: TodayPlate.SlotStatus] {
+        var result: [Meal: TodayPlate.SlotStatus] = [:]
+        for entry in todays {
+            if entry.skipped { result[entry.meal] = .skipped }
+            else if !entry.foods.isEmpty || entry.photo != nil { result[entry.meal] = .logged }
+        }
+        return result
+    }
+
+    private var loggedEntries: [MealEntry] {
+        todays.filter { $0.skipped || !$0.foods.isEmpty || $0.photo != nil }.sorted { $0.meal.order < $1.meal.order }
+    }
+
+    private var pipMood: PipView.Mood {
+        if todaysFoods.isEmpty { return .asleep }
+        let groups = Set(todaysFoods.flatMap { $0.nutrients.plateAmounts().map(\.0) })
+        return groups.count >= 4 ? .delighted : .content
+    }
+
     private var greeting: String {
-        let hour = Calendar.current.component(.hour, from: now)
-        switch hour {
+        switch Calendar.current.component(.hour, from: now) {
         case 5..<12: return "Good morning"
         case 12..<17: return "Good afternoon"
         case 17..<22: return "Good evening"
@@ -56,46 +82,53 @@ struct TodayView: View {
         }
     }
 
-    private var pipMood: PipView.Mood {
-        let hour = Calendar.current.component(.hour, from: now)
-        if todaysFoods.isEmpty { return (hour < 6 || hour >= 23) ? .asleep : .calm }
-        let groups = Set(todaysFoods.flatMap { $0.nutrients.plateAmounts().map(\.0) })
-        return groups.count >= 4 ? .delighted : .content
+    private func select(_ meal: Meal) {
+        if meal == currentMeal, let entry = currentEntry, !entry.foods.isEmpty || entry.photo != nil || entry.skipped {
+            onEdit(entry)
+        } else {
+            Haptics.tick()
+            withAnimation(Motion.snappy) { currentMeal = meal }
+        }
     }
 
+    // MARK: Pieces
+
     private var header: some View {
-        HStack(alignment: .center, spacing: Spacing.m) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(now.formatted(.dateTime.weekday(.wide).month().day()))
-                    .font(Typo.callout)
-                    .foregroundStyle(Palette.ink2)
-                Text(greeting)
-                    .font(Typo.largeTitle)
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.7)
-            }
-            Spacer()
-            if profileStore.profile.pipEnabled {
-                PipView(mood: pipMood, size: 56)
-            }
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(now.formatted(.dateTime.weekday(.wide))), \(now.formatted(date: .omitted, time: .shortened))")
+                .font(Typo.callout)
+                .foregroundStyle(Palette.ink2)
+            Text(greeting)
+                .font(Typo.largeTitle)
+                .foregroundStyle(Palette.ink)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+                .accessibilityAddTraits(.isHeader)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Spacing.screen)
     }
 
-    private var mealRow: some View {
+    private var mealCards: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Spacing.s) {
-                ForEach(Meal.allCases) { meal in
-                    let entry = MealLog.entry(for: meal, on: today, in: entries)
-                    MealChip(meal: meal, count: entry?.foods.count ?? 0, selected: meal == currentMeal) {
-                        if let entry, meal == currentMeal {
-                            onEdit(entry)
-                        } else {
-                            Haptics.tick()
-                            withAnimation(Motion.snappy) { currentMeal = meal }
+                ForEach(loggedEntries) { entry in
+                    Button { onEdit(entry) } label: {
+                        HStack(spacing: 10) {
+                            MealGlyph(meal: entry.meal, size: 20)
+                                .opacity(entry.skipped ? 0.4 : 1)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(entry.meal.shortName).font(Typo.caption).foregroundStyle(Palette.ink2)
+                                Text(entry.summary).font(Typo.headline).foregroundStyle(Palette.ink).lineLimit(1)
+                            }
                         }
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 60)
+                        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.surface))
                     }
+                    .buttonStyle(PressDownStyle())
+                    .accessibilityLabel("\(entry.meal.name): \(entry.summary)")
+                    .accessibilityHint("Edit this meal")
                 }
             }
             .padding(.horizontal, Spacing.screen)
@@ -103,58 +136,138 @@ struct TodayView: View {
         .scrollIndicators(.hidden)
     }
 
-    @ViewBuilder private var usualCard: some View {
-        if MealLog.entry(for: currentMeal, on: today, in: entries) == nil,
-           let usual = MealLog.usual(for: currentMeal, before: today, in: entries) {
-            Card {
-                HStack(spacing: Spacing.m) {
-                    PlateView(foods: usual.foods, day: usual.day, breathing: false)
-                        .frame(width: 56, height: 56)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Your usual \(currentMeal.name.lowercased())")
-                            .font(Typo.caption)
-                            .foregroundStyle(Palette.ink2)
-                        Text(usual.summary)
-                            .font(Typo.headline)
-                            .foregroundStyle(Palette.ink)
-                            .lineLimit(2)
+    @ViewBuilder private var limitNote: some View {
+        let total = todaysFoods.reduce(Nutrients.zero) { $0 + $1.nutrients }
+        let targets = profileStore.targets
+        let reached = [
+            total.saturatedFat >= Double(targets.saturatedFat) ? "saturated fat" : nil,
+            total.addedSugar >= Double(targets.addedSugar) ? "added sugar" : nil
+        ].compactMap { $0 }
+        if !reached.isEmpty {
+            HStack(alignment: .top, spacing: Spacing.m) {
+                Image(systemName: "info.circle.fill").foregroundStyle(Color(hex: 0xC66A00))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Today’s \(reached.joined(separator: " and ")) limit is reached")
+                        .font(Typo.headline).foregroundStyle(Palette.ink)
+                    Text(Limits.message).font(Typo.caption).foregroundStyle(Palette.ink2)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(Spacing.m)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(hex: 0xFFF1E0)))
+            .padding(.horizontal, Spacing.screen)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Meals eaten in this slot more than once in the last four weeks, one tap to have again.
+    private var usuals: [MealEntry] {
+        guard currentEntry?.foods.isEmpty ?? true else { return [] }
+        guard let cutoff = Calendar.current.date(byAdding: .day, value: -28, to: today) else { return [] }
+        let candidates = entries.filter { $0.meal == currentMeal && $0.day < today && $0.day >= cutoff && !$0.foods.isEmpty }
+        return Dictionary(grouping: candidates, by: \.signature)
+            .filter { $0.value.count >= 2 }
+            .sorted { $0.value.count > $1.value.count }
+            .prefix(3)
+            .compactMap { $0.value.max { $0.day < $1.day } }
+    }
+
+    @ViewBuilder private var usualChips: some View {
+        let list = usuals
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                Text("Usual for \(currentMeal.name.lowercased())")
+                    .font(Typo.callout.weight(.semibold))
+                    .foregroundStyle(Palette.ink2)
+                    .padding(.horizontal, Spacing.screen)
+                ScrollView(.horizontal) {
+                    HStack(spacing: Spacing.s) {
+                        ForEach(list) { usual in
+                            Button {
+                                let inserted = MealLog.repeatMeal(usual, as: currentMeal, day: today, method: "usual", context: context)
+                                onRepeated(inserted, currentMeal)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    HStack(spacing: -6) {
+                                        ForEach(Array(Set(usual.foods.map { $0.nutrients.dominantGroup ?? .other })).prefix(3), id: \.self) { g in
+                                            GroupShapeView(group: g, seed: 3, slab: false).frame(width: 20, height: 20)
+                                        }
+                                    }
+                                    Text(usual.summary).font(Typo.headline).foregroundStyle(Palette.ink).lineLimit(1)
+                                }
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 48)
+                                .background(
+                                    ZStack {
+                                        Capsule().fill(Palette.rim).offset(y: 3)
+                                        Capsule().fill(Palette.surface)
+                                    }
+                                )
+                            }
+                            .buttonStyle(PressDownStyle())
+                            .accessibilityLabel("Have \(usual.summary) again for \(currentMeal.name.lowercased())")
+                        }
                     }
-                    Spacer(minLength: 0)
-                    Button("Again") {
-                        let inserted = MealLog.repeatMeal(usual, as: currentMeal, day: today, context: context)
-                        onRepeated(inserted, currentMeal)
-                    }
-                    .buttonStyle(SlabButtonStyle(fill: currentMeal.color, slab: currentMeal.ink.opacity(0.35),
-                                                 foreground: currentMeal.ink, depth: 3))
-                    .accessibilityLabel("Have your usual \(currentMeal.name.lowercased()) again")
+                    .padding(.horizontal, Spacing.screen)
+                    .padding(.bottom, 4)
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+    }
+
+    private var bottomControls: some View {
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            mealMenu
+            AddMealButton(meal: currentMeal,
+                          onAdd: { UsageLog.shared.tap("add-meal"); onAdd(currentMeal) },
+                          onCamera: { UsageLog.shared.tap("add-photo"); onCamera(currentMeal) })
+            if loggedEntries.isEmpty {
+                Text("Snap it, search it, or just describe it.")
+                    .font(Typo.callout.weight(.semibold))
+                    .foregroundStyle(Palette.ink2)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, Spacing.screen)
+        .padding(.bottom, 92)
+    }
+
+    private var mealMenu: some View {
+        Menu {
+            Picker("Meal", selection: $currentMeal) {
+                ForEach(Meal.allCases) { meal in
+                    Text(meal.name).tag(meal)
                 }
             }
-            .padding(.horizontal, Spacing.screen)
-            .transition(.opacity.combined(with: .move(edge: .bottom)))
+            Divider()
+            if let entry = currentEntry, entry.skipped {
+                Button {
+                    MealLog.unskip(entry, context: context)
+                } label: { Label("Undo “didn’t eat”", systemImage: "arrow.uturn.backward") }
+            } else if currentEntry?.foods.isEmpty ?? true {
+                Button {
+                    Haptics.tick()
+                    MealLog.skip(currentMeal, day: today, context: context)
+                } label: { Label("Didn’t eat \(currentMeal.name.lowercased())", systemImage: "moon.zzz") }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Text(currentMeal.name)
+                Image(systemName: "chevron.down").font(.footnote.weight(.bold))
+            }
+            .font(Typo.headline)
+            .foregroundStyle(currentMeal.ink)
+            .padding(.horizontal, 20)
+            .frame(minHeight: 48)
+            .background(Capsule().fill(currentMeal.color.opacity(0.75)))
         }
+        .accessibilityLabel("Meal: \(currentMeal.name)")
+        .accessibilityHint("Choose a meal, or mark it as not eaten")
     }
 }
 
-struct MealChip: View {
-    let meal: Meal
-    let count: Int
-    let selected: Bool
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                MealGlyph(meal: meal, size: 18, color: selected ? meal.ink : meal.color)
-                Text(meal.shortName)
-                if count > 0 {
-                    Image(systemName: "checkmark")
-                        .font(.caption.weight(.bold))
-                }
-            }
-        }
-        .buttonStyle(ChipStyle(selected: selected, tint: meal.color, ink: meal.ink))
-        .accessibilityLabel(meal.name)
-        .accessibilityValue(count > 0 ? "\(count) foods logged" : "Nothing logged")
-        .accessibilityHint(selected && count > 0 ? "Opens this meal" : "Selects this meal")
-    }
+enum Limits {
+    /// Portion Size's limit message (APP_CONFIG.MESSAGES.portion_summary_warning).
+    static let message = "There’s a daily limit for saturated fat and added sugar—try to keep your intake under these amounts."
 }

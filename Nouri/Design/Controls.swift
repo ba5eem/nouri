@@ -132,55 +132,60 @@ enum NouriTab: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
-        case .today: return "sun.max.fill"
-        case .diary: return "book.closed.fill"
-        case .insights: return "leaf.fill"
-        case .me: return "person.fill"
+        case .today: return "sun.max"
+        case .diary: return "calendar"
+        case .insights: return "alternatingcurrent"
+        case .me: return "person"
         }
     }
 
+    /// Every tab sits on a whole, closed shape.
     var blob: (SoftShape.Kind, Color) {
         switch self {
         case .today: return (.sunny, Color(hex: 0xFFCB7C))
         case .diary: return (.puff, Color(hex: 0xD5C6E7))
-        case .insights: return (.clover, Color(hex: 0xA8BF8A))
+        case .insights: return (.pebble, Color(hex: 0xA8BF8A))
         case .me: return (.blossom, Color(hex: 0xF296BD))
         }
     }
 }
 
-/// Floating capsule tab bar; the active tab sits on its own soft shape.
+/// Floating capsule tab bar. The active tab sits on its own soft shape and shows its name.
 struct NouriTabBar: View {
     @Binding var selection: NouriTab
+    var tabs: [NouriTab] = NouriTab.allCases
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(NouriTab.allCases) { tab in
+            ForEach(tabs) { tab in
                 let active = tab == selection
                 Button {
                     guard !active else { return }
                     Haptics.tick()
+                    UsageLog.shared.screen(tab.title)
                     withAnimation(Motion.snappy) { selection = tab }
                 } label: {
-                    VStack(spacing: 2) {
+                    VStack(spacing: 1) {
                         ZStack {
                             if active {
                                 SoftShape(kind: tab.blob.0, seed: 11, wobble: 0)
                                     .fill(tab.blob.1)
-                                    .frame(width: 40, height: 40)
+                                    .frame(width: 46, height: 46)
                                     .transition(.scale.combined(with: .opacity))
                             }
                             Image(systemName: tab.icon)
-                                .font(.system(size: 18, weight: .semibold))
+                                .font(.system(size: 19, weight: active ? .bold : .medium))
                                 .foregroundStyle(active ? Palette.ink : Palette.ink2)
                         }
-                        .frame(height: 40)
-                        Text(tab.title)
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundStyle(active ? Palette.ink : Palette.ink2)
+                        .frame(height: 44)
+                        if active {
+                            Text(tab.title)
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundStyle(Palette.ink)
+                                .transition(.opacity)
+                        }
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, minHeight: 62)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -189,6 +194,7 @@ struct NouriTabBar: View {
             }
         }
         .padding(.horizontal, 8)
+        .padding(.vertical, 4)
         .background(
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .fill(Palette.surface)

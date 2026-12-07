@@ -1,89 +1,40 @@
 import SwiftUI
 import SwiftData
 
-/// Profile, plan, reminders and data. Everything stays on this phone.
+/// Profile, plan, appearance, screens, reminders, learning and data. Everything stays on this phone.
 struct MeView: View {
     @Environment(ProfileStore.self) private var store
     @Environment(\.modelContext) private var context
     @Query private var entries: [MealEntry]
 
-    @State private var exportURL: URL?
+    @State private var pdfURL: URL?
+    @State private var jsonURL: URL?
     @State private var confirmErase = false
+    @State private var passwordEntry = ""
+    @State private var wrongPassword = false
+    @State private var showSetPassword = false
 
     var body: some View {
         @Bindable var store = store
         NavigationStack {
             Form {
-                Section {
-                    HStack(spacing: Spacing.m) {
-                        PipView(mood: .content, size: 60)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(store.targets.calories) kcal · \(store.profile.plan.label)")
-                                .font(Typo.headline).foregroundStyle(Palette.ink)
-                            Text(store.targets.isPersonal ? "Daily amounts based on your details." : "General amounts. Add details for amounts that fit you.")
-                                .font(Typo.callout).foregroundStyle(Palette.ink2)
+                summarySection
+
+                if store.isLocked {
+                    lockedSection
+                } else {
+                    aboutSection(store: store)
+                    planSection(store: store)
+                    appSection(store: store)
+                    dataSection(store: store)
+                }
+
+                if store.profile.showLearn {
+                    Section("Learn") {
+                        NavigationLink { LearnView() } label: {
+                            Label("Videos and tutorial", systemImage: "play.rectangle")
                         }
                     }
-                }
-
-                Section("About you") {
-                    Picker("Sex", selection: $store.profile.sex) {
-                        Text("Not set").tag(Sex?.none)
-                        ForEach(Sex.allCases) { Text($0.label).tag(Sex?.some($0)) }
-                    }
-                    Stepper(value: ageBinding, in: 2...110) {
-                        LabeledContent("Age", value: store.profile.age.map(String.init) ?? "Not set")
-                    }
-                    heightRow
-                    weightRow
-                    Picker("Activity", selection: $store.profile.activity) {
-                        ForEach(Activity.allCases) { Text($0.label).tag($0) }
-                    }
-                    if store.profile.sex == .female {
-                        Picker("Pregnant or breastfeeding", selection: $store.profile.lifeStage) {
-                            ForEach(LifeStage.allCases) { Text($0.label).tag($0) }
-                        }
-                        if store.profile.lifeStage == .pregnant {
-                            Picker("Trimester", selection: $store.profile.trimester) {
-                                ForEach(Trimester.allCases) { Text($0.label).tag($0) }
-                            }
-                        } else if store.profile.lifeStage == .breastfeeding {
-                            Picker("Baby's age", selection: $store.profile.breastfeedingStage) {
-                                ForEach(BreastfeedingStage.allCases) { Text($0.label).tag($0) }
-                            }
-                        }
-                    }
-                }
-
-                Section {
-                    Picker("Eating pattern", selection: $store.profile.plan) {
-                        ForEach(EatingPlan.allCases) { Text($0.label).tag($0) }
-                    }
-                    Picker("Weight", selection: $store.profile.weightGoal) {
-                        ForEach(WeightGoal.allCases) { Text($0.label).tag($0) }
-                    }
-                } header: {
-                    Text("Plan")
-                } footer: {
-                    Text("Lose or gain adjusts the estimate by 500 kcal a day. Talk to a health professional before big changes.")
-                }
-
-                Section("Nouri") {
-                    Toggle("Show Pip", isOn: $store.profile.pipEnabled)
-                    Picker("Units", selection: $store.profile.units) {
-                        ForEach(UnitSystem.allCases) { Text($0.label).tag($0) }
-                    }
-                    NavigationLink("Meal reminders") { RemindersView() }
-                }
-
-                Section("Your data") {
-                    Button("Export as JSON") {
-                        exportURL = try? DataExport.makeFile(entries: entries, profile: store.profile)
-                    }
-                    if let exportURL {
-                        ShareLink(item: exportURL) { Label("Share export", systemImage: "square.and.arrow.up") }
-                    }
-                    Button("Erase everything", role: .destructive) { confirmErase = true }
                 }
 
                 Section("About") {
@@ -97,53 +48,240 @@ struct MeView: View {
             .scrollContentBackground(.hidden)
             .background(Palette.canvas)
             .navigationTitle("Me")
+            .keyboardDoneButton()
             .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 90) }
             .confirmationDialog("Erase all meals and your profile?", isPresented: $confirmErase, titleVisibility: .visible) {
                 Button("Erase everything", role: .destructive) { eraseAll() }
             } message: {
-                Text("This can't be undone.")
+                Text("This can’t be undone.")
+            }
+            .sheet(isPresented: $showSetPassword) { SetPasswordSheet() }
+            .onChange(of: store.profile.photoRetentionDays) { _, days in
+                PhotoCleanup.run(retentionDays: days, context: context)
             }
         }
     }
 
-    private var ageBinding: Binding<Int> {
-        Binding(get: { store.profile.age ?? 30 }, set: { store.profile.age = $0 })
+    // MARK: Sections
+
+    private var summarySection: some View {
+        Section {
+            HStack(spacing: Spacing.m) {
+                PipView(mood: .content, size: 60)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("About \(store.targets.calories) kcal a day")
+                        .font(Typo.headline).foregroundStyle(Palette.ink)
+                    Text(store.targets.isPersonal
+                         ? "\(store.profile.plan.label) plan, worked out from your details."
+                         : "General amounts. Add your details for amounts that fit you.")
+                        .font(Typo.callout).foregroundStyle(Palette.ink2)
+                }
+            }
+        } footer: {
+            Text("Your daily target is calculated from your profile and can’t be set by hand.")
+        }
     }
 
-    @ViewBuilder private var heightRow: some View {
-        if store.profile.units == .metric {
-            Stepper(value: Binding(get: { store.profile.heightCm ?? 165 }, set: { store.profile.heightCm = $0 }), in: 60...230, step: 1) {
-                LabeledContent("Height", value: store.profile.heightCm.map { "\(Int($0)) cm" } ?? "Not set")
-            }
-        } else {
-            Stepper(value: Binding(get: { (store.profile.heightCm ?? 165) / 2.54 },
-                                   set: { store.profile.heightCm = ($0 * 2.54) }), in: 24...90, step: 1) {
-                LabeledContent("Height", value: store.profile.heightCm.map { cm -> String in
-                    let inches = Int((cm / 2.54).rounded())
-                    return "\(inches / 12) ft \(inches % 12) in"
-                } ?? "Not set")
+    private var lockedSection: some View {
+        Section {
+            Label("Settings are locked", systemImage: "lock.fill")
+            SecureField("Password", text: $passwordEntry)
+                .textContentType(.password)
+                .submitLabel(.go)
+                .onSubmit(tryUnlock)
+            Button("Unlock", action: tryUnlock).bold()
+            if wrongPassword {
+                Text("That password didn’t match.").font(Typo.callout).foregroundStyle(Color(hex: 0xC66A00))
             }
         }
     }
 
-    @ViewBuilder private var weightRow: some View {
-        if store.profile.units == .metric {
-            Stepper(value: Binding(get: { store.profile.weightKg ?? 65 }, set: { store.profile.weightKg = $0 }), in: 10...300, step: 1) {
-                LabeledContent("Weight", value: store.profile.weightKg.map { "\(Int($0.rounded())) kg" } ?? "Not set")
+    private func tryUnlock() {
+        wrongPassword = !store.unlock(passwordEntry)
+        if !wrongPassword { passwordEntry = ""; Haptics.success() } else { Haptics.warning() }
+    }
+
+    private func aboutSection(store: ProfileStore) -> some View {
+        @Bindable var store = store
+        return Section("About you") {
+            Picker("Sex", selection: $store.profile.sex) {
+                Text("Not set").tag(Sex?.none)
+                ForEach(Sex.allCases) { Text($0.label).tag(Sex?.some($0)) }
             }
-        } else {
-            Stepper(value: Binding(get: { (store.profile.weightKg ?? 65) * 2.20462 },
-                                   set: { store.profile.weightKg = $0 / 2.20462 }), in: 22...660, step: 1) {
-                LabeledContent("Weight", value: store.profile.weightKg.map { "\(Int(($0 * 2.20462).rounded())) lb" } ?? "Not set")
+            NumberField(title: "Age", value: Binding(
+                get: { store.profile.age.map(Double.init) },
+                set: { store.profile.age = $0.map { Int($0) } }
+            ), unit: "years", allowsDecimal: false)
+
+            if store.profile.units == .metric {
+                NumberField(title: "Height", value: $store.profile.heightCm, unit: "cm", allowsDecimal: false)
+                NumberField(title: "Weight", value: $store.profile.weightKg, unit: "kg")
+            } else {
+                NumberField(title: "Height, feet", value: feetBinding, unit: "ft", allowsDecimal: false)
+                NumberField(title: "Height, inches", value: inchesBinding, unit: "in", allowsDecimal: false, prompt: "0")
+                NumberField(title: "Weight", value: Binding(
+                    get: { store.profile.weightKg.map { ($0 * 2.20462 * 10).rounded() / 10 } },
+                    set: { store.profile.weightKg = $0.map { $0 / 2.20462 } }
+                ), unit: "lb")
             }
+
+            Picker("Activity", selection: $store.profile.activity) {
+                ForEach(Activity.allCases) { Text($0.label).tag($0) }
+            }
+            if store.profile.sex == .female {
+                Picker("Pregnant or breastfeeding", selection: $store.profile.lifeStage) {
+                    ForEach(LifeStage.allCases) { Text($0.label).tag($0) }
+                }
+                if store.profile.lifeStage == .pregnant {
+                    Picker("Trimester", selection: $store.profile.trimester) {
+                        ForEach(Trimester.allCases) { Text($0.label).tag($0) }
+                    }
+                } else if store.profile.lifeStage == .breastfeeding {
+                    Picker("Baby’s age", selection: $store.profile.breastfeedingStage) {
+                        ForEach(BreastfeedingStage.allCases) { Text($0.label).tag($0) }
+                    }
+                }
+            }
+            Picker("Units", selection: $store.profile.units) {
+                ForEach(UnitSystem.allCases) { Text($0.label).tag($0) }
+            }
+        }
+    }
+
+    private var totalInches: Double? { store.profile.heightCm.map { ($0 / 2.54).rounded() } }
+
+    private var feetBinding: Binding<Double?> {
+        Binding(get: { totalInches.map { floor($0 / 12) } }, set: { feet in
+            let inches = totalInches.map { $0.truncatingRemainder(dividingBy: 12) } ?? 0
+            store.profile.heightCm = feet.map { ($0 * 12 + inches) * 2.54 }
+        })
+    }
+
+    private var inchesBinding: Binding<Double?> {
+        Binding(get: { totalInches.map { $0.truncatingRemainder(dividingBy: 12) } }, set: { inches in
+            let feet = totalInches.map { floor($0 / 12) } ?? 5
+            store.profile.heightCm = (feet * 12 + min(11, inches ?? 0)) * 2.54
+        })
+    }
+
+    private func planSection(store: ProfileStore) -> some View {
+        @Bindable var store = store
+        return Section {
+            Picker("Eating pattern", selection: $store.profile.plan) {
+                ForEach(EatingPlan.allCases) { Text($0.label).tag($0) }
+            }
+            Picker("Weight", selection: $store.profile.weightGoal) {
+                ForEach(WeightGoal.allCases) { Text($0.label).tag($0) }
+            }
+        } header: {
+            Text("Plan")
+        } footer: {
+            Text("Lose or gain adjusts the estimate by 500 kcal a day. Talk to a health professional before big changes.")
+        }
+    }
+
+    private func appSection(store: ProfileStore) -> some View {
+        @Bindable var store = store
+        return Group {
+            Section("Look and feel") {
+                Picker("Appearance", selection: $store.profile.appearance) {
+                    ForEach(Appearance.allCases) { Text($0.label).tag($0) }
+                }
+                Toggle("Show Pip", isOn: $store.profile.pipEnabled)
+            }
+            Section {
+                Toggle("Insights", isOn: $store.profile.showInsights)
+                Toggle("Learn (videos)", isOn: $store.profile.showLearn)
+            } header: {
+                Text("Screens")
+            } footer: {
+                Text("Hide screens you don’t need. Nothing is deleted.")
+            }
+            Section {
+                NavigationLink("Meal reminders") { RemindersView() }
+                Picker("Keep meal photos", selection: $store.profile.photoRetentionDays) {
+                    Text("28 days").tag(28)
+                    Text("Forever").tag(0)
+                }
+            } footer: {
+                Text("Photos are made smaller when saved. After 28 days they’re removed from the phone; the meals stay.")
+            }
+            Section {
+                if store.lockHash == nil {
+                    Button { showSetPassword = true } label: { Label("Set a settings password", systemImage: "lock") }
+                } else {
+                    Button { showSetPassword = true } label: { Label("Change password", systemImage: "lock.rotation") }
+                    Button("Lock now") { store.isUnlocked = false }
+                    Button("Remove password", role: .destructive) { store.removePassword() }
+                }
+            } header: {
+                Text("Settings lock")
+            } footer: {
+                Text("With a password, your profile, settings and data need it to open.")
+            }
+        }
+    }
+
+    private func dataSection(store: ProfileStore) -> some View {
+        Section("Your data") {
+            Button { pdfURL = try? PDFExport.makeFile(entries: entries, targets: store.targets) } label: {
+                Label("Export meal history (PDF)", systemImage: "doc.richtext")
+            }
+            if let pdfURL {
+                ShareLink(item: pdfURL) { Label("Share PDF", systemImage: "square.and.arrow.up") }
+            }
+            Button {
+                jsonURL = try? DataExport.makeFile(entries: entries, profile: store.profile)
+                UsageLog.shared.record(.export, "json")
+            } label: {
+                Label("Export everything (JSON)", systemImage: "curlybraces")
+            }
+            if let jsonURL {
+                ShareLink(item: jsonURL) { Label("Share JSON", systemImage: "square.and.arrow.up") }
+            }
+            NavigationLink { UsageDashboard() } label: { Label("Usage log", systemImage: "chart.bar.xaxis") }
+            Button("Erase everything", role: .destructive) { confirmErase = true }
         }
     }
 
     private func eraseAll() {
         for entry in entries { context.delete(entry) }
-        try? context.save()
+        MealLog.save(context)
+        UsageLog.shared.clear()
         store.reset()
         ReminderScheduler.reschedule(for: store.profile)
+    }
+}
+
+/// Set or change the settings password.
+struct SetPasswordSheet: View {
+    @Environment(ProfileStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var first = ""
+    @State private var second = ""
+
+    private var valid: Bool { first.count >= 4 && first == second }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    SecureField("New password", text: $first).textContentType(.newPassword)
+                    SecureField("Repeat password", text: $second).textContentType(.newPassword)
+                } footer: {
+                    Text(first.count < 4 ? "At least 4 characters." : (first == second ? "Ready." : "The two don’t match yet."))
+                }
+            }
+            .navigationTitle("Settings password")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { store.setPassword(first); dismiss() }.disabled(!valid).bold()
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 }
 
@@ -152,17 +290,18 @@ struct RemindersView: View {
 
     var body: some View {
         Form {
+            ForEach(Meal.allCases) { meal in
+                ReminderRow(meal: meal)
+            }
             Section {
-                ForEach(Meal.allCases) { meal in
-                    ReminderRow(meal: meal)
-                }
             } footer: {
-                Text("Gentle nudges only. Nouri never counts missed meals.")
+                Text("Gentle nudges only. Reminders arrive even when Nouri is closed, and never count missed meals.")
             }
         }
         .scrollContentBackground(.hidden)
         .background(Palette.canvas)
         .navigationTitle("Reminders")
+        .keyboardDoneButton()
         .onChange(of: store.profile.reminders) { _, _ in
             ReminderScheduler.reschedule(for: store.profile)
         }
@@ -176,7 +315,7 @@ private struct ReminderRow: View {
     private var reminder: Reminder { store.profile.reminder(for: meal) }
 
     var body: some View {
-        VStack(alignment: .leading) {
+        Section {
             Toggle(isOn: Binding(get: { reminder.enabled }, set: { on in
                 update { $0.enabled = on }
                 if on { Task { _ = await ReminderScheduler.requestPermission() } }
@@ -190,6 +329,7 @@ private struct ReminderRow: View {
                     let c = Calendar.current.dateComponents([.hour, .minute], from: date)
                     update { $0.hour = c.hour ?? 8; $0.minute = c.minute ?? 0 }
                 }), displayedComponents: .hourAndMinute)
+                TextField("Message", text: Binding(get: { reminder.message }, set: { text in update { $0.message = text } }))
             }
         }
     }

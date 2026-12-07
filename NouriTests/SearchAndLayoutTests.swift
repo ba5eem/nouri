@@ -2,21 +2,43 @@ import XCTest
 @testable import Nouri
 
 final class SearchIndexTests: XCTestCase {
-    private func food(_ id: Int, _ name: String, synonyms: [String] = [], priority: Int = 0, fruit: Double = 0) -> Food {
-        Food(id: id, name: name, synonyms: synonyms, category: "", foodType: "", sizeTemplate: "",
-             priority: priority, per100g: Nutrients(calories: 50, fruit: fruit), portions: [])
+    private func food(_ id: Int, _ name: String, simplified: String = "", synonyms: [String] = [], category: String = "",
+                      priority: Int = 0, fruit: Double = 0) -> Food {
+        Food(id: id, name: name, synonyms: synonyms, category: category, foodType: "", sizeTemplate: "",
+             priority: priority, per100g: Nutrients(calories: 50, fruit: fruit), portions: [], simplifiedName: simplified)
     }
 
     private lazy var index = SearchIndex(foods: [
-        food(1, "Banana, raw", priority: 4, fruit: 0.6),
-        food(2, "Banana bread"),
-        food(3, "Apple, raw", synonyms: ["apples"], priority: 4),
-        food(4, "Egg, whole, fried", synonyms: ["fried egg"], priority: 3),
-        food(5, "Pineapple, raw")
+        food(1, "Banana, raw", simplified: "banana", category: "Fruit", priority: 4, fruit: 0.6),
+        food(2, "Banana bread", category: "Grains"),
+        food(3, "Apple, raw", simplified: "apple", synonyms: ["apples"], category: "Fruit", priority: 4),
+        food(4, "Egg, whole, fried", synonyms: ["fried egg"], category: "Protein", priority: 3),
+        food(5, "Pineapple, raw", category: "Fruit"),
+        food(6, "Apple juice, 100%", simplified: "apple juice", category: "Beverages"),
+        food(7, "Chicken patty, meatless", category: "Protein"),
+        food(8, "Chicken breast, roasted", category: "Protein"),
+        food(9, "Orange soda", category: "Beverages"),
+        food(10, "Orange chicken", category: "Combination Foods")
     ])
 
-    func testPrefixAndPriorityRankFirst() {
+    func testExactSimplifiedNameBeatsPrefix() {
         XCTAssertEqual(index.search("banana").first?.id, 1)
+    }
+
+    func testCommonFoodPrefersWholeFoodOverDerivative() {
+        let results = index.search("apple").map(\.id)
+        XCTAssertEqual(results.first, 3)
+        XCTAssertLessThan(results.firstIndex(of: 3)!, results.firstIndex(of: 6) ?? Int.max)
+    }
+
+    func testMeatlessPenaltyForMeatQuery() {
+        let results = index.search("chicken").map(\.id)
+        XCTAssertLessThan(results.firstIndex(of: 8)!, results.firstIndex(of: 7)!)
+    }
+
+    func testBeveragePenaltyUnlessAskedFor() {
+        XCTAssertEqual(index.search("orange c").first?.id, 10)
+        XCTAssertEqual(index.search("orange soda").first?.id, 9)
     }
 
     func testSynonymMatch() {
@@ -36,10 +58,37 @@ final class SearchIndexTests: XCTestCase {
     }
 
     func testDecodesCompactFoodJSON() throws {
-        let json = #"[{"id":9,"n":"Kiwi","s":["kiwifruit"],"p":2,"cal":61,"fr":0.6,"as":0,"po":[["1 medium",69]]}]"#
+        let json = #"[{"id":9,"n":"Kiwi","sn":"kiwi","s":["kiwifruit"],"p":2,"cal":61,"fr":0.6,"as":0,"po":[["1 medium",69]]}]"#
         let foods = try JSONDecoder().decode([Food].self, from: Data(json.utf8))
         XCTAssertEqual(foods.first?.portions.first?.grams, 69)
+        XCTAssertEqual(foods.first?.simplifiedName, "kiwi")
         XCTAssertEqual(foods.first?.group, .fruit)
+    }
+
+    func testBundledScoresMatchDefaults() {
+        XCTAssertEqual(SearchScores.standard.baseScores.exactSynonym, 1000)
+        XCTAssertEqual(SearchScores.standard.generalAdjustments.beveragePenalty, -400)
+    }
+}
+
+final class FoodKeywordTests: XCTestCase {
+    func testKinds() {
+        XCTAssertEqual(FoodKeywords.kind(name: "Chicken breast, roasted", simplifiedName: "", category: "Protein"), .meatProtein)
+        XCTAssertEqual(FoodKeywords.kind(name: "Veggie burger, meatless", simplifiedName: "", category: "Protein"), .meatless)
+        XCTAssertEqual(FoodKeywords.kind(name: "Coffee, brewed", simplifiedName: "coffee", category: ""), .beverage)
+        XCTAssertEqual(FoodKeywords.kind(name: "Steak, grilled", simplifiedName: "", category: "Protein"), .meatProtein)
+    }
+}
+
+final class ProfileDecodingTests: XCTestCase {
+    func testOldProfileWithoutNewKeysStillDecodes() throws {
+        let json = #"{"sex":"female","age":30,"heightCm":165,"weightKg":60,"activity":"lessThan30","plan":"usda","reminders":{"breakfast":{"enabled":true,"hour":7,"minute":30}}}"#
+        let p = try JSONDecoder().decode(Profile.self, from: Data(json.utf8))
+        XCTAssertEqual(p.age, 30)
+        XCTAssertEqual(p.appearance, .light)
+        XCTAssertTrue(p.showInsights)
+        XCTAssertEqual(p.photoRetentionDays, 28)
+        XCTAssertEqual(p.reminder(for: .breakfast).hour, 7)
     }
 }
 

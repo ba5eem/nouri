@@ -1,0 +1,29 @@
+{
+    "baseScores": {
+        "exactSynonym": 1000,
+            "exactSimplifiedName": 970,
+                "exactName": 950,
+                    "nameStartsWith": 700,
+                        "simplifiedNameStartsWith": 680,
+                            "synonymStartsWith": 600,
+                                "nameIncludes": 300,
+                                    "simplifiedNameIncludes": 280,
+                                        "synonymIncludes": 200
+    },
+    "commonFoodQueryAdjustments": {
+        "categoryBoost": {
+            "preferredExactSynonym": 250,
+                "preferredOther": 150
+        },
+        "categoryPenalty": {
+            "ultraDiscouraged": -750,
+                "otherDiscouraged": -300
+        },
+        "derivativeKeywordPenalty": -350,
+            "problematicNamePhrasePenalty": -200,
+                "meatlessItemPenalty": -500
+    },
+    "generalAdjustments": {
+        "beveragePenalty": -400
+    }
+}

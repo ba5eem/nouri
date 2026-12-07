@@ -1,109 +1,140 @@
 import SwiftUI
 import SwiftData
+import Charts
 
-/// For the curious: how the plate balanced out. Gentle comparisons to MyPlate guidance, no scores.
+/// For the curious: how the plate balanced out against MyPlate guidance. Always shown, zeros included.
 struct InsightsView: View {
     @Environment(ProfileStore.self) private var profileStore
     @Query(sort: \MealEntry.loggedAt) private var entries: [MealEntry]
+    var onOpenProfile: () -> Void = {}
 
     enum Span: String, CaseIterable, Identifiable {
-        case today = "Today", week = "7 days", month = "30 days"
+        case day = "Day", week = "7 days", month = "30 days"
         var id: String { rawValue }
-        var days: Int { self == .today ? 1 : (self == .week ? 7 : 30) }
+        var days: Int { self == .day ? 1 : (self == .week ? 7 : 30) }
     }
 
-    @State private var span: Span = .week
+    @State private var span: Span = .day
+    @State private var day = Calendar.current.startOfDay(for: .now)
+    @State private var detailGroup: FoodGroup?
 
-    private var range: [MealEntry] {
-        let today = Calendar.current.startOfDay(for: .now)
-        guard let start = Calendar.current.date(byAdding: .day, value: -(span.days - 1), to: today) else { return [] }
+    private var calendar: Calendar { .current }
+    private var today: Date { calendar.startOfDay(for: .now) }
+    private var targets: PlateTargets { profileStore.targets }
+
+    private var rangeEntries: [MealEntry] {
+        if span == .day { return entries.filter { $0.day == day } }
+        guard let start = calendar.date(byAdding: .day, value: -(span.days - 1), to: today) else { return [] }
         return entries.filter { $0.day >= start && $0.day <= today }
     }
 
-    /// Days that have at least one meal; averages use these so missed days don't drag things down.
-    private var loggedDays: Int { max(1, Set(range.map(\.day)).count) }
-
-    private var average: Nutrients {
-        range.reduce(Nutrients.zero) { $0 + $1.nutrients }.scaled(1 / Double(loggedDays))
+    /// Days with at least one food; averages use these so missed days don't drag things down.
+    private var loggedDays: Int {
+        span == .day ? 1 : max(1, Set(rangeEntries.filter { !$0.foods.isEmpty }.map(\.day)).count)
     }
+
+    private var total: Nutrients { rangeEntries.reduce(Nutrients.zero) { $0 + $1.nutrients } }
+    private var average: Nutrients { total.scaled(1 / Double(loggedDays)) }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: Spacing.l) {
+                VStack(alignment: .leading, spacing: Spacing.l) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("For when you feel like nerding out")
+                            .font(Typo.callout).foregroundStyle(Palette.ink2)
+                        Text("The science behind your plate")
+                            .font(Typo.largeTitle).foregroundStyle(Palette.ink)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+
+                    if !targets.isPersonal { ProfileBanner(action: onOpenProfile) }
+
                     Picker("Period", selection: $span) {
                         ForEach(Span.allCases) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
 
-                    if range.isEmpty {
-                        VStack(spacing: Spacing.m) {
-                            PipView(mood: .calm, size: 80)
-                            Text("Nothing here yet. Once a few meals are on the plate, you'll see how they balance.")
-                                .font(Typo.body).foregroundStyle(Palette.ink2).multilineTextAlignment(.center)
-                        }
-                        .padding(.vertical, Spacing.xl)
-                    } else {
-                        balanceCard
-                        groupsCard
-                        energyCard
-                        limitsCard
-                        topFoodsCard
-                    }
+                    if span == .day { dayStepper }
 
-                    Text("Daily amounts follow the Dietary Guidelines for Americans 2020–2025 (MyPlate). Food data from USDA FNDDS. Estimates only, not medical advice.")
+                    balanceCard
+                    energyCard
+                    limitsCard
+                    trendCard
+                    topFoodsCard
+
+                    Text("Daily amounts follow the Dietary Guidelines for Americans 2020–2025 (MyPlate tables A3-2 and A3-5) and the Dietary Reference Intakes energy equations. Food data from USDA FNDDS. Estimates, not medical advice.")
                         .font(Typo.caption)
                         .foregroundStyle(Palette.ink2)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, Spacing.s)
 
                     Spacer(minLength: 110)
                 }
                 .padding(Spacing.screen)
             }
             .background(Palette.canvas)
-            .navigationTitle("Insights")
-        }
-    }
-
-    private var targets: PlateTargets { profileStore.targets }
-
-    // A plate split the MyPlate way, each quarter filled by how close the average came.
-    private var balanceCard: some View {
-        Card {
-            VStack(alignment: .leading, spacing: Spacing.m) {
-                Text(span == .today ? "Today's plate" : "An average day").font(Typo.title2).foregroundStyle(Palette.ink)
-                HStack(alignment: .center, spacing: Spacing.l) {
-                    BalancePlate(shares: FoodGroup.plateGroups.map { g in
-                        let target = targets.amount(for: g)
-                        return (g, target > 0 ? min(1, average.amount(for: g) / target) : 0)
-                    })
-                    .frame(width: 170, height: 170)
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(FoodGroup.plateGroups) { g in
-                            HStack(spacing: 6) {
-                                SoftShape(kind: g.shape, seed: 2).fill(g.swatch.fill).frame(width: 14, height: 14)
-                                Text(g.name).font(Typo.callout).foregroundStyle(Palette.ink)
-                            }
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity)
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(item: $detailGroup) { group in
+                GroupDetailView(group: group, entries: rangeEntries, target: targets.amount(for: group), days: loggedDays,
+                                periodTitle: periodTitle)
+                    .presentationDetents([.medium, .large])
             }
         }
     }
 
-    private var groupsCard: some View {
+    private var periodTitle: String {
+        switch span {
+        case .day: return day == today ? "Today" : day.formatted(.dateTime.weekday(.wide).month().day())
+        case .week: return "Average day, last 7 days"
+        case .month: return "Average day, last 30 days"
+        }
+    }
+
+    private var dayStepper: some View {
+        HStack {
+            Button { shiftDay(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
+                .accessibilityLabel("Previous day")
+            Spacer()
+            Text(periodTitle).font(Typo.headline).foregroundStyle(Palette.ink)
+            Spacer()
+            Button { shiftDay(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
+                .disabled(day >= today)
+                .accessibilityLabel("Next day")
+        }
+        .foregroundStyle(Palette.ink)
+        .background(Capsule().fill(Palette.surface))
+    }
+
+    private func shiftDay(_ delta: Int) {
+        if let d = calendar.date(byAdding: .day, value: delta, to: day), d <= today {
+            Haptics.tick()
+            withAnimation(Motion.snappy) { day = d }
+        }
+    }
+
+    // A plate split the MyPlate way, each wedge filled by how close the day came, with dairy alongside.
+    private var balanceCard: some View {
         Card {
             VStack(alignment: .leading, spacing: Spacing.m) {
-                Text("Food groups").font(Typo.title2).foregroundStyle(Palette.ink)
-                ForEach(FoodGroup.plateGroups) { g in
-                    GroupBar(group: g, amount: average.amount(for: g), target: targets.amount(for: g))
+                Text(span == .day ? "The plate" : "An average day").font(Typo.title2).foregroundStyle(Palette.ink)
+                BalancePlate(shares: FoodGroup.plateGroups.map { g in
+                    let target = targets.amount(for: g)
+                    return (g, target > 0 ? min(1, average.amount(for: g) / target) : 0)
+                })
+                .frame(height: 230)
+                .frame(maxWidth: .infinity)
+                VStack(spacing: 2) {
+                    ForEach(FoodGroup.plateGroups) { g in
+                        Button { detailGroup = g } label: {
+                            GroupBar(group: g, amount: average.amount(for: g), target: targets.amount(for: g))
+                                .padding(.vertical, 6)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressDownStyle())
+                        .accessibilityHint("Shows which foods contributed")
+                    }
                 }
-                if !targets.isPersonal {
-                    Text("These are general amounts. Add a few details in Me for amounts that fit you.")
-                        .font(Typo.caption).foregroundStyle(Palette.ink2)
-                }
+                Text("Tap a food group to see which foods filled it.")
+                    .font(Typo.caption).foregroundStyle(Palette.ink2)
             }
         }
     }
@@ -113,58 +144,114 @@ struct InsightsView: View {
         let eaten = average.calories
         return Card {
             VStack(alignment: .leading, spacing: Spacing.s) {
-                Text("Energy").font(Typo.title2).foregroundStyle(Palette.ink)
-                Text("\(Int(eaten.rounded())) kcal\(span == .today ? "" : " a day")")
-                    .font(Typo.number).foregroundStyle(Palette.ink)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(span == .day ? "Energy" : "Energy, average day").font(Typo.title2).foregroundStyle(Palette.ink)
+                    Spacer()
+                    Text("\(Int(eaten.rounded())) of about \(targets.calories) kcal")
+                        .font(Typo.callout.weight(.semibold).monospacedDigit()).foregroundStyle(Palette.ink)
+                }
                 GeometryReader { geo in
                     let width = geo.size.width
-                    let scale = width / max(need * 1.4, eaten * 1.05, 1)
+                    let scale = width / max(need * 1.25, eaten * 1.05, 1)
                     ZStack(alignment: .leading) {
                         Capsule().fill(Palette.rim)
-                        Capsule().fill(Palette.butter.opacity(0.7))
+                        Capsule().fill(FoodGroup.vegetables.swatch.light)
                             .frame(width: need * 0.2 * scale)
                             .offset(x: need * 0.9 * scale)
-                        Capsule().fill(Color(hex: 0xFFB33F))
-                            .frame(width: max(10, min(width, eaten * scale)), height: 10)
+                        Circle().fill(Palette.ink)
+                            .frame(width: 22, height: 22)
+                            .offset(x: max(0, min(width - 22, eaten * scale - 11)))
                     }
                 }
-                .frame(height: 14)
+                .frame(height: 22)
                 .accessibilityHidden(true)
-                Text("Estimated need around \(targets.calories) kcal\(targets.isPersonal ? "" : " (general)").")
-                    .font(Typo.callout).foregroundStyle(Palette.ink2)
+                HStack {
+                    Text("So far").font(Typo.caption).foregroundStyle(Palette.ink2)
+                    Spacer()
+                    Text("Your estimated need (DRI)\(targets.isPersonal ? "" : ", general")")
+                        .font(Typo.caption).foregroundStyle(Palette.ink2)
+                }
             }
         }
         .accessibilityElement(children: .combine)
     }
 
     private var limitsCard: some View {
-        Card {
-            VStack(alignment: .leading, spacing: Spacing.s) {
-                Text("Worth keeping an eye on").font(Typo.title2).foregroundStyle(Palette.ink)
-                limitRow("Saturated fat", value: average.saturatedFat, limit: Double(targets.saturatedFat))
-                limitRow("Added sugars", value: average.addedSugar, limit: Double(targets.addedSugar))
-                Text("Guidelines suggest less than 10% of energy from each.")
-                    .font(Typo.caption).foregroundStyle(Palette.ink2)
+        let fatReached = average.saturatedFat >= Double(targets.saturatedFat)
+        let sugarReached = average.addedSugar >= Double(targets.addedSugar)
+        return Card {
+            VStack(alignment: .leading, spacing: Spacing.m) {
+                Text("Daily limits").font(Typo.title2).foregroundStyle(Palette.ink)
+                LimitBar(name: "Saturated fat", value: average.saturatedFat, limit: Double(targets.saturatedFat))
+                LimitBar(name: "Added sugars", value: average.addedSugar, limit: Double(targets.addedSugar))
+                if fatReached || sugarReached {
+                    HStack(alignment: .top, spacing: Spacing.s) {
+                        Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color(hex: 0xC66A00))
+                        Text(Limits.message).font(Typo.callout).foregroundStyle(Palette.ink)
+                    }
+                    .padding(Spacing.s)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(hex: 0xFFF1E0)))
+                    .accessibilityElement(children: .combine)
+                } else {
+                    Text("Guidelines suggest keeping each under 10% of daily energy.")
+                        .font(Typo.caption).foregroundStyle(Palette.ink2)
+                }
             }
         }
     }
 
-    private func limitRow(_ name: String, value: Double, limit: Double) -> some View {
-        HStack {
-            Text(name).font(Typo.body).foregroundStyle(Palette.ink)
-            Spacer()
-            Text("\(Int(value.rounded())) g of about \(Int(limit)) g")
-                .font(Typo.callout.monospacedDigit()).foregroundStyle(Palette.ink2)
+    private struct DayPoint: Identifiable {
+        let day: Date
+        let calories: Double
+        var id: Date { day }
+    }
+
+    private var trendPoints: [DayPoint] {
+        let end = span == .day ? day : today
+        let count = span == .month ? 30 : 14
+        return (0..<count).reversed().compactMap { offset in
+            guard let d = calendar.date(byAdding: .day, value: -offset, to: end) else { return nil }
+            let kcal = entries.filter { $0.day == d }.reduce(0.0) { $0 + $1.nutrients.calories }
+            return DayPoint(day: d, calories: kcal)
         }
-        .accessibilityElement(children: .combine)
+    }
+
+    private var trendCard: some View {
+        let points = trendPoints
+        return Card {
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                Text("Trend").font(Typo.title2).foregroundStyle(Palette.ink)
+                Text("Energy per day, last \(points.count) days").font(Typo.caption).foregroundStyle(Palette.ink2)
+                Chart {
+                    RuleMark(y: .value("Estimated need", targets.calories))
+                        .foregroundStyle(FoodGroup.vegetables.swatch.slab.opacity(0.6))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                    ForEach(points) { p in
+                        LineMark(x: .value("Day", p.day, unit: .day), y: .value("kcal", p.calories))
+                            .interpolationMethod(.catmullRom)
+                            .foregroundStyle(FoodGroup.grains.swatch.slab)
+                            .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
+                        PointMark(x: .value("Day", p.day, unit: .day), y: .value("kcal", p.calories))
+                            .foregroundStyle(FoodGroup.grains.swatch.slab)
+                            .symbolSize(18)
+                    }
+                }
+                .chartYAxis { AxisMarks(position: .leading) }
+                .frame(height: 170)
+                .accessibilityLabel("Energy per day chart")
+            }
+        }
     }
 
     private var topFoodsCard: some View {
-        let counts = Dictionary(grouping: range.flatMap(\.foods), by: \.name).mapValues(\.count)
+        let counts = Dictionary(grouping: rangeEntries.flatMap(\.foods), by: \.name).mapValues(\.count)
         let top = counts.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.prefix(5)
         return Card {
             VStack(alignment: .leading, spacing: Spacing.s) {
                 Text("Favorites").font(Typo.title2).foregroundStyle(Palette.ink)
+                if top.isEmpty {
+                    Text("Your most-enjoyed foods will show up here.").font(Typo.callout).foregroundStyle(Palette.ink2)
+                }
                 ForEach(Array(top), id: \.key) { name, count in
                     HStack {
                         Text(name.shortFoodName).font(Typo.body).foregroundStyle(Palette.ink).lineLimit(1)
@@ -176,6 +263,99 @@ struct InsightsView: View {
             }
         }
     }
+}
+
+struct LimitBar: View {
+    let name: String
+    let value: Double
+    let limit: Double
+
+    var body: some View {
+        let share = limit > 0 ? value / limit : 0
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(name).font(Typo.body).foregroundStyle(Palette.ink)
+                Spacer()
+                Text("\(Int(value.rounded())) of \(Int(limit)) g max")
+                    .font(Typo.callout.monospacedDigit()).foregroundStyle(share >= 1 ? Color(hex: 0xC66A00) : Palette.ink2)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Palette.rim)
+                    Capsule().fill(share >= 1 ? Color(hex: 0xFF9839) : Color(hex: 0xFFCB7C))
+                        .frame(width: max(8, geo.size.width * min(1, share)))
+                }
+            }
+            .frame(height: 10)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityValue("\(Int(value.rounded())) of \(Int(limit)) grams\(share >= 1 ? ", limit reached" : "")")
+    }
+}
+
+/// Which foods filled a food group, and what share of the goal each one covered.
+struct GroupDetailView: View {
+    let group: FoodGroup
+    let entries: [MealEntry]
+    let target: Double
+    let days: Int
+    let periodTitle: String
+
+    private struct Contribution: Identifiable {
+        let name: String
+        let amount: Double
+        var id: String { name }
+    }
+
+    private var contributions: [Contribution] {
+        var sums: [String: Double] = [:]
+        for food in entries.flatMap(\.foods) {
+            let amount = food.nutrients.amount(for: group) / Double(max(1, days))
+            if amount > 0.001 { sums[food.name, default: 0] += amount }
+        }
+        return sums.map { Contribution(name: $0.key, amount: $0.value) }.sorted { $0.amount > $1.amount }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: Spacing.m) {
+                        GroupShapeView(group: group, seed: 4).frame(width: 44, height: 44)
+                        VStack(alignment: .leading) {
+                            Text(periodTitle).font(Typo.caption).foregroundStyle(Palette.ink2)
+                            let sum = contributions.reduce(0) { $0 + $1.amount }
+                            Text("\(format(sum)) of \(format(target)) \(group.unit)").font(Typo.headline)
+                        }
+                    }
+                }
+                Section("Foods") {
+                    if contributions.isEmpty {
+                        Text("No \(group.name.lowercased()) yet.").foregroundStyle(Palette.ink2)
+                    }
+                    ForEach(contributions) { c in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(c.name).font(Typo.body).lineLimit(2)
+                                Spacer()
+                                Text("\(Int((target > 0 ? c.amount / target * 100 : 0).rounded()))% of goal")
+                                    .font(Typo.callout.monospacedDigit()).foregroundStyle(group.swatch.ink)
+                            }
+                            Text("\(format(c.amount)) \(group.unit)").font(Typo.caption).foregroundStyle(Palette.ink2)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Palette.canvas)
+            .navigationTitle(group.name)
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private func format(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0...2))) }
 }
 
 /// MyPlate proportions — vegetables 30%, grains 30%, protein 20%, fruit 20% — with dairy as a cup alongside.

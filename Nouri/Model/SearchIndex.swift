@@ -1,91 +1,177 @@
 import Foundation
 
-/// Fast on-device food search over names and synonyms, ranked by match quality and the data's priority.
+/// Weights from Portion Size's config/search-scores.json (bundled as Resources/Data/search-scores.json).
+struct SearchScores: Decodable, Sendable {
+    struct Base: Decodable, Sendable {
+        var exactSynonym = 1000.0, exactSimplifiedName = 970.0, exactName = 950.0
+        var nameStartsWith = 700.0, simplifiedNameStartsWith = 680.0, synonymStartsWith = 600.0
+        var nameIncludes = 300.0, simplifiedNameIncludes = 280.0, synonymIncludes = 200.0
+    }
+    struct CategoryBoost: Decodable, Sendable { var preferredExactSynonym = 250.0, preferredOther = 150.0 }
+    struct CategoryPenalty: Decodable, Sendable { var ultraDiscouraged = -750.0, otherDiscouraged = -300.0 }
+    struct Common: Decodable, Sendable {
+        var categoryBoost = CategoryBoost()
+        var categoryPenalty = CategoryPenalty()
+        var derivativeKeywordPenalty = -350.0
+        var problematicNamePhrasePenalty = -200.0
+        var meatlessItemPenalty = -500.0
+    }
+    struct General: Decodable, Sendable { var beveragePenalty = -400.0 }
+
+    var baseScores = Base()
+    var commonFoodQueryAdjustments = Common()
+    var generalAdjustments = General()
+
+    static let standard = SearchScores()
+
+    static func bundled() -> SearchScores {
+        guard let url = Bundle.main.url(forResource: "search-scores", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let scores = try? JSONDecoder().decode(SearchScores.self, from: data) else { return .standard }
+        return scores
+    }
+}
+
+/// On-device food search. A port of Portion Size's tuned ranking, plus typo tolerance.
 struct SearchIndex: Sendable {
     private struct Entry: Sendable {
         let food: Food
         let name: String
-        let words: [String]
+        let simplified: String
         let synonyms: [String]
+        let category: String
+        let words: [String]
+        let initials: Set<Character>
     }
 
     private let entries: [Entry]
+    private let scores: SearchScores
 
-    init(foods: [Food]) {
+    init(foods: [Food], scores: SearchScores = .standard) {
+        self.scores = scores
         entries = foods.map { food in
             let name = SearchIndex.normalize(food.name)
-            return Entry(
-                food: food,
-                name: name,
-                words: name.split(separator: " ").map(String.init),
-                synonyms: food.synonyms.map(SearchIndex.normalize)
-            )
+            let simplified = SearchIndex.normalize(food.simplifiedName)
+            let synonyms = food.synonyms.map(SearchIndex.normalize).filter { !$0.isEmpty }
+            var initials = Set<Character>()
+            for text in [name, simplified] + synonyms { if let c = text.first { initials.insert(c) } }
+            return Entry(food: food, name: name, simplified: simplified, synonyms: synonyms,
+                         category: food.category.lowercased(),
+                         words: (name + " " + simplified).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init),
+                         initials: initials)
         }
     }
 
     static func normalize(_ text: String) -> String {
-        let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-        let mapped = folded.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : " " }
-        return String(mapped).split(separator: " ").joined(separator: " ")
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US"))
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
     }
 
-    func search(_ raw: String, limit: Int = 40) -> [Food] {
-        let query = SearchIndex.normalize(raw)
-        guard !query.isEmpty else { return [] }
-        let tokens = query.split(separator: " ").map(String.init)
+    func search(_ raw: String, limit: Int = 20) -> [Food] {
+        let q = SearchIndex.normalize(raw)
+        guard let first = q.first else { return [] }
 
-        var scored: [(score: Double, index: Int)] = []
-        for (index, entry) in entries.enumerated() {
-            var score = 0.0
-            if entry.name == query {
-                score += 100
-            } else if entry.synonyms.contains(query) {
-                score += 80
-            } else if entry.name.hasPrefix(query) {
-                score += 60
-            } else if entry.synonyms.contains(where: { $0.hasPrefix(query) }) {
-                score += 45
-            }
-
-            let allTokensMatch = tokens.allSatisfy { token in
-                entry.words.contains { $0.hasPrefix(token) } || entry.synonyms.contains { $0.contains(token) }
-            }
-            if allTokensMatch {
-                score += 30
-            } else if score == 0 {
-                guard entry.name.contains(query) else { continue }
-                score += 12
-            }
-
-            score += Double(entry.food.priority) * 4
-            score -= Double(entry.name.count) * 0.08
-            scored.append((score, index))
+        var ranked: [(score: Double, index: Int)] = []
+        for (index, entry) in entries.enumerated() where entry.initials.contains(first) {
+            let s = score(entry, q)
+            if s > 0 { ranked.append((s, index)) }
         }
+        if ranked.isEmpty { ranked = wordMatches(q) }
+        if ranked.isEmpty { ranked = fuzzy(q) }
 
-        if scored.isEmpty {
-            scored = fuzzy(tokens)
-        }
-
-        return scored
-            .sorted { $0.score > $1.score }
+        return ranked
+            .sorted { a, b in
+                if a.score != b.score { return a.score > b.score }
+                let fa = entries[a.index].food, fb = entries[b.index].food
+                if fa.priority != fb.priority { return fa.priority > fb.priority }
+                return fa.name.count < fb.name.count
+            }
             .prefix(limit)
             .map { entries[$0.index].food }
     }
 
-    /// Typo tolerance: every query word within one edit of a word in the name.
-    private func fuzzy(_ tokens: [String]) -> [(score: Double, index: Int)] {
-        let usable = tokens.filter { $0.count >= 4 }
-        guard !usable.isEmpty else { return [] }
+    /// Same order of checks and adjustments as Portion Size's scoreItem.
+    private func score(_ e: Entry, _ q: String) -> Double {
+        let b = scores.baseScores
+        var base = 0.0
+        var exactSynonym = false
+        if e.synonyms.contains(q) { base = b.exactSynonym; exactSynonym = true }
+        else if !e.simplified.isEmpty && e.simplified == q { base = b.exactSimplifiedName }
+        else if e.name == q { base = b.exactName }
+        else if e.name.hasPrefix(q) { base = b.nameStartsWith }
+        else if !e.simplified.isEmpty && e.simplified.hasPrefix(q) { base = b.simplifiedNameStartsWith }
+        else if e.synonyms.contains(where: { $0.hasPrefix(q) }) { base = b.synonymStartsWith }
+        else if e.name.contains(q) { base = b.nameIncludes }
+        else if !e.simplified.isEmpty && e.simplified.contains(q) { base = b.simplifiedNameIncludes }
+        else if e.synonyms.contains(where: { $0.contains(q) }) { base = b.synonymIncludes }
+        guard base > 0 else { return 0 }
+
+        var s = base
+        let common = scores.commonFoodQueryAdjustments
+        let singleWord = !q.contains(" ")
+        var commonFood = false
+        if singleWord {
+            commonFood = FoodKeywords.commonProtein.contains { $0.hasPrefix(q) }
+                || FoodKeywords.commonProduce.contains { $0.hasPrefix(q) }
+        }
+        if !commonFood && (FoodKeywords.commonProtein.contains(q) || FoodKeywords.commonProduce.contains(q)) {
+            commonFood = true
+        }
+
+        if commonFood {
+            if FoodKeywords.preferredCategories.contains(e.category) {
+                s += exactSynonym ? common.categoryBoost.preferredExactSynonym : common.categoryBoost.preferredOther
+            } else if FoodKeywords.ultraDiscouragedCategories.contains(e.category) {
+                s += common.categoryPenalty.ultraDiscouraged
+            } else if FoodKeywords.otherDiscouragedCategories.contains(e.category) {
+                s += common.categoryPenalty.otherDiscouraged
+            }
+            let nameToCheck = e.simplified.isEmpty ? e.name : e.name + " " + e.simplified
+            let derivative = FoodKeywords.derivative.contains { keyword in
+                nameToCheck.contains(keyword) && q != keyword && !q.contains(keyword) && !q.contains("dried")
+            }
+            if derivative { s += common.derivativeKeywordPenalty }
+            if FoodKeywords.problematicPhrases.contains(where: { e.name.contains($0) }) { s += common.problematicNamePhrasePenalty }
+            let meatlessItem = FoodKeywords.meatless.contains { e.name.contains($0) || (!e.simplified.isEmpty && e.simplified.contains($0)) }
+            if meatlessItem && FoodKeywords.meatProtein.contains(where: { q.contains($0) }) { s += common.meatlessItemPenalty }
+        } else {
+            let queryMentionsBeverage = FoodKeywords.beverage.contains(where: { q.contains($0) })
+            let itemIsBeverage = FoodKeywords.beverageCategories.contains(where: { e.category.contains($0) })
+            if itemIsBeverage && !queryMentionsBeverage { s += scores.generalAdjustments.beveragePenalty }
+        }
+        return max(0, s)
+    }
+
+    /// Multi-word queries in any order: "apple fuji" finds "Apple, fuji, raw".
+    private func wordMatches(_ q: String) -> [(score: Double, index: Int)] {
+        let tokens = q.split(separator: " ").map(String.init)
+        guard tokens.count > 1 else { return [] }
         var result: [(score: Double, index: Int)] = []
-        for (index, entry) in entries.enumerated() {
-            let ok = usable.allSatisfy { token in
-                entry.words.contains { word in
-                    abs(word.count - token.count) <= 1 && SearchIndex.distance(word, token) <= 1
-                }
+        for (index, e) in entries.enumerated() {
+            let all = tokens.allSatisfy { t in e.words.contains { $0.hasPrefix(t) } || e.synonyms.contains { $0.contains(t) } }
+            if all { result.append((100, index)) }
+        }
+        return result
+    }
+
+    /// Typo tolerance: every query word within one or two edits of a word in the name.
+    private func fuzzy(_ q: String) -> [(score: Double, index: Int)] {
+        let tokens = q.split(separator: " ").map(String.init).filter { $0.count >= 3 }
+        guard !tokens.isEmpty else { return [] }
+        var result: [(score: Double, index: Int)] = []
+        for (index, e) in entries.enumerated() {
+            var total = 0
+            let ok = tokens.allSatisfy { token in
+                let allowed = token.count >= 7 ? 2 : 1
+                let best = e.words.lazy
+                    .filter { abs($0.count - token.count) <= allowed }
+                    .map { SearchIndex.distance($0, token) }
+                    .min() ?? 99
+                total += best
+                return best <= allowed
             }
-            if ok {
-                result.append((Double(entry.food.priority) * 4 - Double(entry.name.count) * 0.08, index))
-            }
+            if ok { result.append((50 - Double(total) * 10, index)) }
         }
         return result
     }
@@ -110,6 +196,7 @@ struct SearchIndex: Sendable {
     static func phrases(in raw: String) -> [String] {
         raw.replacingOccurrences(of: " and ", with: ",")
             .replacingOccurrences(of: " with ", with: ",")
+            .replacingOccurrences(of: "\n", with: ",")
             .split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }

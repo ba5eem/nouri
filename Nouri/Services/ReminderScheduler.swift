@@ -15,7 +15,7 @@ enum ReminderScheduler {
             guard reminder.enabled else { continue }
             let content = UNMutableNotificationContent()
             content.title = "\(meal.name) time"
-            content.body = prompt(for: meal)
+            content.body = reminder.message.isEmpty ? meal.defaultReminderMessage : reminder.message
             content.sound = .default
             var components = DateComponents()
             components.hour = reminder.hour
@@ -25,14 +25,4 @@ enum ReminderScheduler {
         }
     }
 
-    private static func prompt(for meal: Meal) -> String {
-        switch meal {
-        case .breakfast: return "What's on your plate this morning?"
-        case .morningSnack: return "A little something? Add it in a tap."
-        case .lunch: return "Enjoy lunch — add it when you're ready."
-        case .afternoonSnack: return "Afternoon bite? Pip's curious."
-        case .dinner: return "What's for dinner tonight?"
-        case .eveningSnack: return "Anything to round off the day?"
-        }
-    }
 }

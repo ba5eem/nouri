@@ -61,10 +61,54 @@ enum UnitSystem: String, Codable, CaseIterable, Identifiable, Sendable {
     var label: String { self == .imperial ? "lb · ft" : "kg · cm" }
 }
 
+enum Appearance: String, Codable, CaseIterable, Identifiable, Sendable {
+    case light, dark, system
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .light: return "Light"
+        case .dark: return "Dark"
+        case .system: return "Match iPhone"
+        }
+    }
+}
+
 struct Reminder: Codable, Equatable, Sendable {
     var enabled: Bool
     var hour: Int
     var minute: Int
+    var message: String
+
+    enum CodingKeys: String, CodingKey { case enabled, hour, minute, message }
+
+    init(enabled: Bool, hour: Int, minute: Int, message: String) {
+        self.enabled = enabled
+        self.hour = hour
+        self.minute = minute
+        self.message = message
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        hour = try c.decodeIfPresent(Int.self, forKey: .hour) ?? 8
+        minute = try c.decodeIfPresent(Int.self, forKey: .minute) ?? 0
+        message = try c.decodeIfPresent(String.self, forKey: .message) ?? ""
+    }
+}
+
+extension Meal {
+    /// The original app's default reminder messages.
+    var defaultReminderMessage: String {
+        switch self {
+        case .breakfast: return "Time for breakfast!"
+        case .morningSnack: return "Snack time!"
+        case .lunch: return "Time for lunch!"
+        case .afternoonSnack: return "Another snack!"
+        case .dinner: return "Time for dinner!"
+        case .eveningSnack: return "Evening snack!"
+        }
+    }
 }
 
 struct Profile: Codable, Equatable, Sendable {
@@ -81,10 +125,49 @@ struct Profile: Codable, Equatable, Sendable {
     var units: UnitSystem = .imperial
     var pipEnabled: Bool = true
     var reminders: [String: Reminder] = [:]
+    var appearance: Appearance = .light
+    /// "Hide screens": the Portion Summary (Insights) and Videos (Learn).
+    var showInsights: Bool = true
+    var showLearn: Bool = true
+    /// Photos older than this are removed from the phone; 0 keeps them forever.
+    var photoRetentionDays: Int = 28
+
+    init() {}
 
     var isComplete: Bool { sex != nil && age != nil && heightCm != nil && weightKg != nil }
 
     func reminder(for meal: Meal) -> Reminder {
-        reminders[meal.rawValue] ?? Reminder(enabled: false, hour: meal.defaultTime.hour, minute: meal.defaultTime.minute)
+        reminders[meal.rawValue] ?? Reminder(enabled: false, hour: meal.defaultTime.hour, minute: meal.defaultTime.minute,
+                                             message: meal.defaultReminderMessage)
     }
+
+    enum CodingKeys: String, CodingKey {
+        case sex, age, heightCm, weightKg, activity, plan, lifeStage, trimester, breastfeedingStage, weightGoal, units
+        case pipEnabled, reminders, appearance, showInsights, showLearn, photoRetentionDays
+    }
+
+    /// Every field is optional when reading, so adding settings never wipes a saved profile.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Profile.defaults
+        sex = try? c.decodeIfPresent(Sex.self, forKey: .sex)
+        age = try? c.decodeIfPresent(Int.self, forKey: .age)
+        heightCm = try? c.decodeIfPresent(Double.self, forKey: .heightCm)
+        weightKg = try? c.decodeIfPresent(Double.self, forKey: .weightKg)
+        activity = (try? c.decodeIfPresent(Activity.self, forKey: .activity)) ?? d.activity
+        plan = (try? c.decodeIfPresent(EatingPlan.self, forKey: .plan)) ?? d.plan
+        lifeStage = (try? c.decodeIfPresent(LifeStage.self, forKey: .lifeStage)) ?? d.lifeStage
+        trimester = (try? c.decodeIfPresent(Trimester.self, forKey: .trimester)) ?? d.trimester
+        breastfeedingStage = (try? c.decodeIfPresent(BreastfeedingStage.self, forKey: .breastfeedingStage)) ?? d.breastfeedingStage
+        weightGoal = (try? c.decodeIfPresent(WeightGoal.self, forKey: .weightGoal)) ?? d.weightGoal
+        units = (try? c.decodeIfPresent(UnitSystem.self, forKey: .units)) ?? d.units
+        pipEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .pipEnabled)) ?? d.pipEnabled
+        reminders = (try? c.decodeIfPresent([String: Reminder].self, forKey: .reminders)) ?? d.reminders
+        appearance = (try? c.decodeIfPresent(Appearance.self, forKey: .appearance)) ?? d.appearance
+        showInsights = (try? c.decodeIfPresent(Bool.self, forKey: .showInsights)) ?? d.showInsights
+        showLearn = (try? c.decodeIfPresent(Bool.self, forKey: .showLearn)) ?? d.showLearn
+        photoRetentionDays = (try? c.decodeIfPresent(Int.self, forKey: .photoRetentionDays)) ?? d.photoRetentionDays
+    }
+
+    private static let defaults = Profile()
 }

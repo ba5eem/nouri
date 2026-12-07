@@ -2,7 +2,8 @@ import SwiftUI
 import SwiftData
 import PhotosUI
 
-/// Search, describe or snap a meal. Foods collect in a small basket, then land on the plate together.
+/// Add a meal: search, describe from memory, re-log a recent meal, snap and tag a photo,
+/// save a photo alone, or mark the slot as "didn't eat".
 struct LogSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
@@ -15,31 +16,41 @@ struct LogSheet: View {
     var onLogged: ([LoggedFood], Meal) -> Void
 
     @State private var query = ""
+    @State private var note = ""
     @State private var drafts: [DraftFood] = []
-    @State private var photo: Data?
+    @State private var photo: UIImage?
     @State private var showCamera = false
     @State private var photoItem: PhotosPickerItem?
+    @State private var showLibrary = false
+    @State private var tagging = false
     @State private var choosing: DraftFood?
-    @State private var editingIndex: Int?
+    @State private var editingID: UUID?
+    @State private var confirmDiscard = false
     @FocusState private var searchFocused: Bool
 
-    private var phrases: [String] { SearchIndex.phrases(in: query) }
+    private var hasWork: Bool { !drafts.isEmpty || photo != nil || !note.isEmpty }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 mealSwitcher
-                searchField
+                SearchField(prompt: "Search: banana, oatmeal, milk", text: $query, focused: $searchFocused)
+                    .padding(.horizontal, Spacing.screen)
+                    .padding(.bottom, Spacing.s)
                 ScrollView {
                     VStack(spacing: Spacing.l) {
-                        if let photo, let image = UIImage(data: photo) {
-                            photoCard(image)
-                        }
-                        if !drafts.isEmpty { basket }
                         if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                            suggestions
+                            if let photo { photoCard(photo) } else { photoPrompt }
+                            if !drafts.isEmpty { basket }
+                            describeField
+                            recentMeals
+                            recentFoods
                         } else {
-                            results
+                            if !drafts.isEmpty { basket }
+                            FoodSearchResults(query: query) { food in
+                                editingID = nil
+                                choosing = DraftFood(food: food, portion: food.defaultPortion)
+                            }
                         }
                     }
                     .padding(Spacing.screen)
@@ -53,51 +64,84 @@ struct LogSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button("Close") {
+                        if hasWork { confirmDiscard = true } else { dismiss() }
+                    }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Button {
-                            showCamera = true
-                        } label: { Label("Take a photo", systemImage: "camera") }
-                        PhotosPicker(selection: $photoItem, matching: .images) {
-                            Label("Choose a photo", systemImage: "photo.on.rectangle")
-                        }
-                    } label: {
-                        Image(systemName: "camera")
-                    }
-                    .accessibilityLabel("Add a photo")
+                        Button { showCamera = true } label: { Label("Take a photo", systemImage: "camera") }
+                        Button { showLibrary = true } label: { Label("Choose a photo", systemImage: "photo.on.rectangle") }
+                        Divider()
+                        Button { skip() } label: { Label("Didn’t eat \(meal.name.lowercased())", systemImage: "moon.zzz") }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                    .accessibilityLabel("More ways to log")
                 }
             }
+            .keyboardDoneButton()
+            .interactiveDismissDisabled(hasWork)
+            .confirmationDialog("Discard this \(meal.name.lowercased())?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                Button("Discard", role: .destructive) { dismiss() }
+                Button("Keep editing", role: .cancel) {}
+            }
+            .photosPicker(isPresented: $showLibrary, selection: $photoItem, matching: .images)
             .sheet(item: $choosing) { draft in
-                PortionView(food: draft.food, portion: draft.portion, quantity: draft.quantity, meal: meal) { portion, quantity in
-                    var updated = draft
-                    updated.portion = portion
-                    updated.quantity = quantity
-                    if let editingIndex, drafts.indices.contains(editingIndex) {
-                        drafts[editingIndex] = updated
-                    } else {
-                        withAnimation(Motion.snappy) { drafts.append(updated) }
-                        Haptics.drop(amount: 0.6)
+                NavigationStack {
+                    PortionView(food: draft.food, portion: draft.portion, quantity: draft.quantity, meal: meal,
+                                confirmTitle: editingID == nil ? "Add to basket" : "Update") { portion, quantity in
+                        if let id = editingID, let i = drafts.firstIndex(where: { $0.id == id }) {
+                            drafts[i].portion = portion
+                            drafts[i].quantity = quantity
+                        } else {
+                            var added = draft
+                            added.portion = portion
+                            added.quantity = quantity
+                            withAnimation(Motion.snappy) { drafts.append(added) }
+                            Haptics.drop(amount: 0.6)
+                            query = ""
+                        }
+                        editingID = nil
+                        choosing = nil
                     }
-                    editingIndex = nil
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { choosing = nil } } }
                 }
-                .presentationDetents([.medium, .large])
             }
             .fullScreenCover(isPresented: $showCamera) {
-                CameraPicker { image in photo = image.mealPhotoData() }
-                    .ignoresSafeArea()
+                CameraPicker { image in
+                    photo = image
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(450))
+                        tagging = true
+                    }
+                }
+                .ignoresSafeArea()
+            }
+            .fullScreenCover(isPresented: $tagging) {
+                if let photo {
+                    PhotoTagView(image: photo, meal: meal, drafts: $drafts,
+                                 onPhotoOnly: { note, count in savePhotoOnly(note: note, count: count) },
+                                 onRetake: {
+                                     Task { @MainActor in
+                                         try? await Task.sleep(for: .milliseconds(450))
+                                         showCamera = true
+                                     }
+                                 })
+                }
             }
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
                 Task { @MainActor in
                     if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
-                        photo = image.mealPhotoData()
+                        photo = image
+                        tagging = true
                     }
+                    photoItem = nil
                 }
             }
             .onAppear {
-                if startWithCamera { showCamera = true } else { searchFocused = true }
+                if startWithCamera {
+                    if CameraPicker.isAvailable { showCamera = true } else { showLibrary = true }
+                }
             }
         }
     }
@@ -118,6 +162,7 @@ struct LogSheet: View {
                         }
                     }
                     .buttonStyle(ChipStyle(selected: m == meal, tint: m.color, ink: m.ink))
+                    .accessibilityLabel(m.name)
                     .accessibilityAddTraits(m == meal ? .isSelected : [])
                 }
             }
@@ -127,66 +172,60 @@ struct LogSheet: View {
         .scrollIndicators(.hidden)
     }
 
-    private var searchField: some View {
+    private var photoPrompt: some View {
         HStack(spacing: Spacing.s) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Palette.ink2)
-            TextField("Search or describe: eggs, toast, coffee", text: $query)
-                .font(Typo.body)
-                .focused($searchFocused)
-                .submitLabel(.search)
-                .autocorrectionDisabled()
-            if !query.isEmpty {
-                Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.ink2)
-                }
-                .accessibilityLabel("Clear search")
+            Button { showCamera = true } label: {
+                Label("Snap & tag", systemImage: "camera.fill").frame(maxWidth: .infinity)
             }
+            .buttonStyle(SlabButtonStyle(fill: meal.color, slab: meal.ink.opacity(0.35), foreground: meal.ink, depth: 4))
+            Button { showLibrary = true } label: {
+                Label("From photos", systemImage: "photo.on.rectangle").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(SlabButtonStyle(fill: Palette.surface, slab: Palette.rim, foreground: Palette.ink, depth: 4))
         }
-        .padding(.horizontal, Spacing.m)
-        .frame(minHeight: 50)
-        .background(Capsule().fill(Palette.surface))
-        .overlay(Capsule().strokeBorder(Palette.rim, lineWidth: 1.5))
-        .padding(.horizontal, Spacing.screen)
-        .padding(.bottom, Spacing.s)
     }
 
     private func photoCard(_ image: UIImage) -> some View {
-        HStack(spacing: Spacing.m) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-                .frame(width: 72, height: 72)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .accessibilityLabel("Meal photo")
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Photo added").font(Typo.headline).foregroundStyle(Palette.ink)
-                Text("Now add what's in it, so it reaches your plate.")
-                    .font(Typo.callout).foregroundStyle(Palette.ink2)
-            }
-            Spacer(minLength: 0)
-            Button { photo = nil } label: { Image(systemName: "xmark") }
-                .foregroundStyle(Palette.ink2)
+        let tagged = drafts.filter { $0.tag != nil }
+        return VStack(alignment: .leading, spacing: Spacing.s) {
+            ZStack(alignment: .topTrailing) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(height: 180)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .accessibilityLabel("Meal photo with \(tagged.count) tags")
+                Button { photo = nil; drafts.removeAll { $0.tag != nil } } label: {
+                    Image(systemName: "xmark").font(.footnote.weight(.bold)).padding(8)
+                        .background(Circle().fill(.black.opacity(0.5))).foregroundStyle(.white)
+                }
+                .padding(10)
                 .accessibilityLabel("Remove photo")
+            }
+            Button { tagging = true } label: {
+                Label(tagged.isEmpty ? "Tag the foods in this photo" : "Tag more foods (\(tagged.count) tagged)", systemImage: "tag.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(SlabButtonStyle(fill: meal.color, slab: meal.ink.opacity(0.35), foreground: meal.ink, depth: 3))
         }
-        .padding(Spacing.m)
-        .background(RoundedRectangle(cornerRadius: Spacing.corner, style: .continuous).fill(Palette.surface))
     }
 
     private var basket: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             SectionLabel(text: "On this \(meal.name.lowercased())")
-            ForEach(Array(drafts.enumerated()), id: \.element.id) { index, draft in
+            ForEach(drafts) { draft in
                 HStack(spacing: Spacing.m) {
                     GroupShapeView(group: draft.food.group, seed: UInt64(draft.food.id))
                         .frame(width: 34, height: 34)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(draft.food.name).font(Typo.headline).foregroundStyle(Palette.ink).lineLimit(2)
-                        Text("\(Fractions.format(draft.quantity)) × \(draft.portion.label)")
+                        Text(draft.amountDescription + (draft.tag != nil ? " · tagged" : ""))
                             .font(Typo.callout).foregroundStyle(Palette.ink2)
                     }
                     Spacer(minLength: 0)
                     Button {
-                        withAnimation(Motion.snappy) { _ = drafts.remove(at: index) }
+                        withAnimation(Motion.snappy) { drafts.removeAll { $0.id == draft.id } }
                     } label: {
                         Image(systemName: "minus.circle.fill").font(.title3)
                     }
@@ -195,36 +234,65 @@ struct LogSheet: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    editingIndex = index
+                    editingID = draft.id
                     choosing = draft
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityHint("Change the portion")
+                .accessibilityHint("Change the amount")
             }
         }
         .padding(Spacing.m)
         .background(RoundedRectangle(cornerRadius: Spacing.corner, style: .continuous).fill(meal.color.opacity(0.35)))
     }
 
-    @ViewBuilder private var suggestions: some View {
-        if let usual = MealLog.usual(for: meal, before: day.addingTimeInterval(86_400), in: entries) {
-            VStack(alignment: .leading, spacing: Spacing.s) {
-                SectionLabel(text: "Your usual")
+    private var describeField: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            SectionLabel(text: "Describe it (optional)")
+            TextField("e.g. leftover pasta with a side salad", text: $note, axis: .vertical)
+                .lineLimit(1...4)
+                .font(Typo.body)
+                .padding(Spacing.m)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.surface))
+            if !note.isEmpty {
                 Button {
-                    for food in usual.sortedFoods { addDraft(from: food) }
+                    query = note
                 } label: {
-                    HStack(spacing: Spacing.m) {
-                        PlateView(foods: usual.foods, day: usual.day, breathing: false).frame(width: 44, height: 44)
-                        Text(usual.summary).font(Typo.headline).foregroundStyle(Palette.ink).lineLimit(2)
-                        Spacer()
-                        Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(meal.ink)
-                    }
-                    .padding(Spacing.m)
-                    .background(RoundedRectangle(cornerRadius: Spacing.corner, style: .continuous).fill(Palette.surface))
+                    Label("Find these foods", systemImage: "magnifyingglass")
                 }
-                .buttonStyle(PressDownStyle())
+                .font(Typo.callout.weight(.semibold))
+                .foregroundStyle(meal.ink)
             }
         }
+    }
+
+    @ViewBuilder private var recentMeals: some View {
+        let list = MealLog.recentMeals(in: entries)
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                SectionLabel(text: "Recent meals · one tap to log again")
+                ForEach(list) { entry in
+                    Button { relog(entry) } label: {
+                        HStack(spacing: Spacing.m) {
+                            PlateView(foods: entry.foods, day: entry.day, breathing: false).frame(width: 44, height: 44)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(entry.summary).font(Typo.headline).foregroundStyle(Palette.ink).lineLimit(1)
+                                Text("\(entry.meal.name) · \(entry.day.formatted(.dateTime.weekday(.abbreviated).month().day()))")
+                                    .font(Typo.caption).foregroundStyle(Palette.ink2)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.counterclockwise.circle.fill").font(.title2).foregroundStyle(meal.ink)
+                        }
+                        .padding(Spacing.s)
+                        .padding(.trailing, Spacing.s)
+                        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.surface))
+                    }
+                    .buttonStyle(PressDownStyle())
+                    .accessibilityLabel("Log \(entry.summary) again as \(meal.name.lowercased())")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var recentFoods: some View {
         let recents = MealLog.recentFoods(in: entries)
         if !recents.isEmpty {
             VStack(alignment: .leading, spacing: Spacing.s) {
@@ -236,47 +304,22 @@ struct LogSheet: View {
                     }
                 }
             }
-        } else if database.isLoaded {
+        } else if MealLog.recentMeals(in: entries).isEmpty {
             VStack(spacing: Spacing.s) {
                 PipView(mood: .calm, size: 64)
-                Text("Type a food, or describe the whole meal with commas.")
+                Text("Search a food, snap a photo, or describe the whole meal.")
                     .font(Typo.callout).foregroundStyle(Palette.ink2).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
-            .padding(.top, Spacing.xl)
-        }
-        if !database.isLoaded {
-            ProgressView("Opening the pantry…").padding(.top, Spacing.xl)
-        }
-    }
-
-    @ViewBuilder private var results: some View {
-        let groups = phrases.count > 1 ? phrases : [query]
-        ForEach(groups, id: \.self) { phrase in
-            let found = database.search(phrase, limit: groups.count > 1 ? 4 : 30)
-            VStack(alignment: .leading, spacing: Spacing.s) {
-                if groups.count > 1 { SectionLabel(text: phrase) }
-                if found.isEmpty {
-                    Text("Nothing found for “\(phrase)”. Try a simpler word.")
-                        .font(Typo.callout).foregroundStyle(Palette.ink2)
-                }
-                ForEach(found) { food in
-                    FoodRow(food: food) {
-                        editingIndex = nil
-                        choosing = DraftFood(food: food, portion: food.defaultPortion)
-                    }
-                }
-            }
+            .padding(.top, Spacing.m)
         }
     }
 
     private var saveBar: some View {
-        Button {
-            save()
-        } label: {
+        Button { save() } label: {
             HStack {
                 MealGlyph(meal: meal, size: 22)
-                Text(drafts.isEmpty ? "Choose a food" : "Add \(drafts.count) to \(meal.name.lowercased())")
+                Text(saveTitle)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity)
@@ -289,49 +332,54 @@ struct LogSheet: View {
         .background(Palette.canvas.opacity(0.95))
     }
 
+    private var saveTitle: String {
+        if drafts.isEmpty { return photo == nil ? "Choose a food" : "Tag a food, or save photo only (•••)" }
+        return "Add \(drafts.count) to \(meal.name.lowercased())"
+    }
+
     // MARK: Actions
 
     private func addDraft(from logged: LoggedFood) {
         guard let food = database.food(id: logged.foodID) else { return }
-        let portion = food.portions.first { $0.label == logged.portionLabel } ?? Portion(label: logged.portionLabel, grams: logged.gramsPerUnit)
+        let portion = logged.isGrams ? Portion.gram
+            : (food.portions.first { $0.label == logged.portionLabel } ?? Portion(label: logged.portionLabel, grams: logged.gramsPerUnit))
         withAnimation(Motion.snappy) {
             drafts.append(DraftFood(food: food, portion: portion, quantity: logged.quantity))
         }
         Haptics.drop(amount: 0.5)
     }
 
+    private var method: String {
+        if drafts.contains(where: { $0.tag != nil }) { return "photoTag" }
+        if !note.isEmpty { return "memory" }
+        return "search"
+    }
+
     private func save() {
         guard !drafts.isEmpty else { return }
-        let inserted = MealLog.log(drafts, meal: meal, day: day, photo: photo, context: context)
+        let inserted = MealLog.log(drafts, meal: meal, day: day, photo: photo?.mealPhotoData(), note: note,
+                                   method: method, context: context)
         dismiss()
         onLogged(inserted, meal)
     }
-}
 
-struct FoodRow: View {
-    let food: Food
-    var action: () -> Void
+    private func savePhotoOnly(note: String, count: Int) {
+        guard let data = photo?.mealPhotoData() else { return }
+        MealLog.logPhotoOnly(photo: data, note: note, itemCount: count, meal: meal, day: day, context: context)
+        Haptics.success()
+        dismiss()
+    }
 
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: Spacing.m) {
-                GroupShapeView(group: food.group, seed: UInt64(food.id), slab: false)
-                    .frame(width: 30, height: 30)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(food.name).font(Typo.body).foregroundStyle(Palette.ink).multilineTextAlignment(.leading)
-                    Text(food.defaultPortion.label).font(Typo.caption).foregroundStyle(Palette.ink2)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "plus").font(.body.weight(.bold)).foregroundStyle(Palette.ink2)
-            }
-            .padding(.vertical, 10)
-            .padding(.horizontal, Spacing.m)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.surface))
-        }
-        .buttonStyle(PressDownStyle())
-        .accessibilityLabel(food.name)
-        .accessibilityValue(food.group.name)
-        .accessibilityHint("Choose a portion")
+    private func relog(_ entry: MealEntry) {
+        let inserted = MealLog.repeatMeal(entry, as: meal, day: day, method: "recent", context: context)
+        dismiss()
+        onLogged(inserted, meal)
+    }
+
+    private func skip() {
+        MealLog.skip(meal, day: day, context: context)
+        Haptics.tick()
+        dismiss()
     }
 }
 
@@ -366,16 +414,4 @@ struct FlowLayout: Layout {
             rowHeight = max(rowHeight, size.height)
         }
     }
-}
-
-extension String {
-    /// "Egg, whole, fried" → "Egg, whole".
-    var shortFoodName: String {
-        let parts = split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-        return parts.prefix(2).joined(separator: ", ")
-    }
-}
-
-extension Date {
-    var isToday: Bool { Calendar.current.isDateInToday(self) }
 }

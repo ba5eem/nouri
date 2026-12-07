@@ -10,6 +10,14 @@ struct DiaryView: View {
     @State private var selectedDay = Calendar.current.startOfDay(for: .now)
     @State private var weekOffset = 0
     @State private var showMonth = false
+    @State private var showJump = false
+    @State private var jumpDate = Date.now
+    @State private var mode: Mode = .week
+
+    enum Mode: String, CaseIterable, Identifiable {
+        case week = "Week", history = "History"
+        var id: String { rawValue }
+    }
 
     private var calendar: Calendar { .current }
 
@@ -28,8 +36,18 @@ struct DiaryView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: Spacing.l) {
-                    weekStrip
-                    dayDetail
+                    Picker("View", selection: $mode) {
+                        ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, Spacing.screen)
+
+                    if mode == .week {
+                        weekStrip
+                        dayDetail
+                    } else {
+                        history
+                    }
                     Spacer(minLength: 120)
                 }
                 .padding(.top, Spacing.s)
@@ -38,20 +56,89 @@ struct DiaryView: View {
             .navigationTitle("Diary")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button { showMonth = true } label: { Image(systemName: "calendar") }
-                        .accessibilityLabel("Month view")
+                    Menu {
+                        Button { jumpDate = selectedDay; showJump = true } label: { Label("Jump to date", systemImage: "calendar.badge.clock") }
+                        Button { showMonth = true } label: { Label("Month of plates", systemImage: "square.grid.3x3") }
+                        Button { go(to: .now) } label: { Label("Today", systemImage: "sun.max") }
+                    } label: { Image(systemName: "calendar") }
+                    .accessibilityLabel("Dates")
                 }
             }
             .sheet(isPresented: $showMonth) {
                 MonthView(entries: entries) { day in
-                    selectedDay = day
-                    let today = calendar.startOfDay(for: .now)
-                    let weeks = calendar.dateComponents([.weekOfYear], from: calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today,
-                                                        to: calendar.dateInterval(of: .weekOfYear, for: day)?.start ?? day).weekOfYear ?? 0
-                    weekOffset = weeks
+                    go(to: day)
                     showMonth = false
                 }
             }
+            .sheet(isPresented: $showJump) {
+                NavigationStack {
+                    DatePicker("Date", selection: $jumpDate, in: ...Date.now, displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .tint(Palette.accent)
+                        .padding()
+                        .navigationTitle("Jump to date")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showJump = false } }
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Go") { go(to: jumpDate); showJump = false }.bold()
+                            }
+                        }
+                }
+                .presentationDetents([.medium, .large])
+            }
+        }
+    }
+
+    /// Selects a day and shows its week.
+    private func go(to date: Date) {
+        let day = calendar.startOfDay(for: date)
+        let today = calendar.startOfDay(for: .now)
+        let thisWeek = calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today
+        let thatWeek = calendar.dateInterval(of: .weekOfYear, for: day)?.start ?? day
+        let days = calendar.dateComponents([.day], from: thisWeek, to: thatWeek).day ?? 0
+        withAnimation(Motion.snappy) {
+            weekOffset = Int((Double(days) / 7).rounded())
+            selectedDay = day
+            mode = .week
+        }
+    }
+
+    /// Every logged day, newest first.
+    @ViewBuilder private var history: some View {
+        let days = Array(Set(entries.map(\.day))).sorted(by: >)
+        if days.isEmpty {
+            VStack(spacing: Spacing.m) {
+                PipView(mood: .calm, size: 72)
+                Text("Logged days will gather here, newest first.")
+                    .font(Typo.callout).foregroundStyle(Palette.ink2)
+            }
+            .padding(.top, Spacing.xl)
+        } else {
+            LazyVStack(spacing: Spacing.s) {
+                ForEach(days, id: \.self) { day in
+                    let dayEntries = entries(on: day)
+                    Button { go(to: day) } label: {
+                        HStack(spacing: Spacing.m) {
+                            PlateView(foods: dayEntries.flatMap(\.foods), day: day, breathing: false)
+                                .frame(width: 56, height: 56)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(day.isToday ? "Today" : day.formatted(.dateTime.weekday(.wide).month().day().year()))
+                                    .font(Typo.headline).foregroundStyle(Palette.ink)
+                                Text(dayEntries.map { $0.meal.shortName }.joined(separator: " · "))
+                                    .font(Typo.caption).foregroundStyle(Palette.ink2).lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.ink2)
+                        }
+                        .padding(Spacing.s)
+                        .padding(.trailing, Spacing.s)
+                        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.surface))
+                    }
+                    .buttonStyle(PressDownStyle())
+                }
+            }
+            .padding(.horizontal, Spacing.screen)
         }
     }
 

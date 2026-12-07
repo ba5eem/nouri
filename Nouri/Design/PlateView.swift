@@ -7,6 +7,8 @@ struct PlateView: View {
     var breathing: Bool = true
     var showsRim: Bool = true
     var emptyHint: String? = nil
+    /// Share of the plate radius the food may use.
+    var contentScale: Double = 0.92
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -35,9 +37,9 @@ struct PlateView: View {
                         ForEach(placements) { p in
                             let phase = (breathing && !reduceMotion) ? t * 2 * .pi / 20 + Double(p.seed % 7) : 0
                             GroupShapeView(group: p.group, seed: p.seed, phase: phase)
-                                .frame(width: p.radius * 2 * radius * 0.92, height: p.radius * 2 * radius * 0.92)
+                                .frame(width: p.radius * 2 * radius * contentScale, height: p.radius * 2 * radius * contentScale)
                                 .rotationEffect(.degrees(p.rotation))
-                                .position(x: radius + p.x * radius * 0.92, y: radius + p.y * radius * 0.92)
+                                .position(x: radius + p.x * radius * contentScale, y: radius + p.y * radius * contentScale)
                                 .transition(reduceMotion ? .opacity : .asymmetric(
                                     insertion: .scale(scale: 0.2).combined(with: .offset(y: -radius * 0.5)).combined(with: .opacity),
                                     removal: .scale(scale: 0.6).combined(with: .opacity)))
@@ -66,9 +68,10 @@ struct PlateView: View {
 }
 
 extension PlateView {
-    init(foods: [LoggedFood], day: Date, breathing: Bool = true, showsRim: Bool = true, emptyHint: String? = nil) {
+    init(foods: [LoggedFood], day: Date, breathing: Bool = true, showsRim: Bool = true, emptyHint: String? = nil,
+         contentScale: Double = 0.92) {
         let items = PlateLayout.items(for: foods.sorted { $0.addedAt < $1.addedAt })
         self.init(placements: PlateLayout.layout(items, seed: PlateLayout.seed(for: day)),
-                  breathing: breathing, showsRim: showsRim, emptyHint: emptyHint)
+                  breathing: breathing, showsRim: showsRim, emptyHint: emptyHint, contentScale: contentScale)
     }
 }

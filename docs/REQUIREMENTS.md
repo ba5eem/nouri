@@ -1,0 +1,98 @@
+# Nouri — required capabilities
+
+Nouri must do everything the Portion Size app did. This list comes from the original app. **Every change must keep every item below working.** If a change removes or weakens one, stop and ask first.
+
+Check this file before starting any feature, and update the "In Nouri" column when an item moves. A design change can change *how* an item looks. It can never drop the item.
+
+Status key:
+- ✅ in the app
+- 🟡 partial; the gap is described
+- ➖ doesn't apply to a native app; the reason is given
+
+## Logging meals
+
+| # | Requirement | In Nouri | Status |
+|---|---|---|---|
+| 1 | Six meal slots each day: Breakfast, Morning Snack, Lunch, Afternoon Snack, Dinner, Evening Snack. | `Meal` enum. The six glyphs ring Today's plate. There's a meal picker on Today and a switcher in the log sheet. | ✅ |
+| 2 | Photo and tag: take or pick a photo, tap each food in it, search for that food, set the amount. | Camera button → `PhotoTagView`. Tap a spot to drop a numbered tag, search the food, choose the portion. You can tag one photo many times. Tag positions are saved on each food (`tagX/tagY`) and shown again when editing. | ✅ |
+| 3 | Photo only: save a photo with a description and the number of items, without tagging foods. | "Save photo only" in `PhotoTagView` → description plus item count. Saved as `MealEntry.note` and `.itemCount`. | ✅ |
+| 4 | Record from memory: describe the meal in words and search to add foods, with no photo. | Log sheet: "Describe it" note field, plus search. Commas split a description into several searches. | ✅ |
+| 5 | Recent meals: re-log a meal you logged before in one step. | Log sheet "Recent meals": one tap logs it again. Today also has "Usual for {meal}". | ✅ |
+| 6 | Did not eat: mark a meal slot as skipped. | Meal picker menu on Today, and the log sheet menu: "Didn't eat". Saved as `MealEntry.skipped`. Shown on the plate ring and in the Diary. | ✅ |
+| 7 | Leftovers: photograph what's left, use a slider to say how much you ate. Totals are reduced to match; can be set per food. | Edit meal → Leftovers: a leftovers photo, a slider for the whole meal, and a slider per food (`eatenFraction`). Every total uses grams × eaten. | ✅ |
+
+## Food search and amounts
+
+| # | Requirement | In Nouri | Status |
+|---|---|---|---|
+| 8 | Built-in food list: 6,754 USDA foods with synonyms, categories, food types and nutrition per 100 g. | `Resources/Data/foods.json` (built by `tools/build_food_db.py`). It has every synonym, the simplified name, the category and food type. | ✅ |
+| 9 | Fuzzy search: catches typos and synonyms, with tuned ranking (config/search-scores.json). | `SearchIndex` ports the original scoring: base scores, common-food category boosts and penalties, derivative, problem-phrase, meatless and beverage penalties. The weights are read from the bundled `search-scores.json`. Typos fall back to edit-distance matching. | ✅ |
+| 10 | Amounts: by standard portion times how many, or by typing grams directly. | `PortionView`: portion chips and a half-step count, or a "Grams" field. | ✅ |
+| 11 | Food grouping: beverages, meat proteins and meatless foods recognized by keyword. | `FoodKeywords`: the original `BEVERAGE_KEYWORDS`, `MEAT_PROTEIN_KEYWORDS` and `MEATLESS_KEYWORDS`. Gives `Food.kind`, which is used in ranking and labels. | ✅ |
+
+## Editing and deleting
+
+| # | Requirement | In Nouri | Status |
+|---|---|---|---|
+| 12 | Edit a logged meal: description, grams, portion or count, add foods, remove foods, replace the photo. | `EditMealSheet`. | ✅ |
+| 13 | Delete a logged meal, with confirmation. | `EditMealSheet` → "Remove this meal" → confirmation dialog. | ✅ |
+| 14 | View a meal's nutrition breakdown. | `EditMealSheet` → Nutrition: calories, the five groups, saturated fat, added sugar. | ✅ |
+
+## Tracking
+
+| # | Requirement | In Nouri | Status |
+|---|---|---|---|
+| 15 | Daily calories compared with your target. | Insights → Energy: calories against the estimated need. | ✅ |
+| 16 | Food groups in cup/oz equivalents, each compared with target. | Insights → food-group rows ("1 of 2 cup-eq."), plus the balance plate. | ✅ |
+| 17 | Limits: saturated fat and added sugar against a daily maximum, with warnings at the limit. | Insights → Limits, with a warning at 100% using the original message. Today shows a gentle note when a limit is reached. | ✅ |
+| 18 | Food-group breakdown: tap a group to see contributing foods and % of goal each. | Insights → tap a group → `GroupDetailView`. | ✅ |
+| 19 | Dates: move between days and weeks, or jump to any date. | Diary: week strip with arrows and swipe, day selection, month grid, and "Jump to date" (graphical date picker). Insights: day arrows. | ✅ |
+
+## Personal targets
+
+| # | Requirement | In Nouri | Status |
+|---|---|---|---|
+| 20 | Profile: sex, age, height, weight (metric or US) and activity. | Me → About you. Typed number fields (ft + in or cm; lb or kg). | ✅ |
+| 21 | Life stage: pregnant (trimester), breastfeeding (first/second 6 months), neither. | Me → About you. | ✅ |
+| 22 | Diet plan: USDA MyPlate or Mediterranean. | Me → Plan. | ✅ |
+| 23 | Targets calculated from the profile (DRI EER, USDA tables). Calorie target shown, not editable. | `MyPlateCalculator` is a line-for-line port and is unit-tested. The target is shown in Me and Insights and has no edit control. | ✅ |
+| 24 | Incomplete profile: default targets plus a banner asking to finish the profile. | `ProfileBanner` on Today and Insights. Tapping it opens Me. | ✅ |
+| 25 | Weight goal (lose/gain) supported by the calculation. | Supported and settable in Me → Plan. | ✅ |
+
+## History and exports
+
+| # | Requirement | In Nouri | Status |
+|---|---|---|---|
+| 26 | Meal history: every logged day, newest first. | Diary → History. | ✅ |
+| 27 | Trend chart: a line chart of history. Not in the PDF export. | Insights → Trend (Swift Charts). Left out of the PDF, as in the original. | ✅ |
+| 28 | PDF export: the full meal history as a table. | Me → Your data → "Export PDF" (`PDFExport`). There's also a JSON export. | ✅ |
+
+## Reminders
+
+| # | Requirement | In Nouri | Status |
+|---|---|---|---|
+| 29 | Meal reminders for all six slots: separate switches and times, with editable messages. | Me → Meal reminders. Each meal has a switch, a time and a message. The defaults are the original messages. Unlike the PWA, native notifications also fire when the app is closed. Like the original, they don't check whether you've already logged. | ✅ |
+
+## Learning
+
+| # | Requirement | In Nouri | Status |
+|---|---|---|---|
+| 30 | Tutorial videos: 13 videos (MyPlate groups, Mediterranean, low sodium, low-sugar fruits, labels, SMART goals). | Me → Learn: the original 12 YouTube videos plus the tutorial = 13 items. The videos open in YouTube; they're the only part of the app that goes online, and only when tapped. | ✅ |
+| 31 | Step-by-step tutorial on how to use the app. | `TutorialView`: shown on first launch and from Learn. | ✅ |
+
+## Settings and controls
+
+| # | Requirement | In Nouri | Status |
+|---|---|---|---|
+| 32 | Settings password. | Me → Settings lock: set a password. The profile, plan, screens, data and usage log then stay locked until it's entered. The password is stored as a SHA-256 hash. | ✅ |
+| 33 | Hide screens: Portion Summary and Videos can be hidden. | Me → Screens: "Show Insights" (the Portion Summary) and "Show Learn" (the Videos). | ✅ |
+| 34 | Install prompt for the home screen. | Nouri is a native app installed from the App Store or TestFlight, so there's nothing to prompt. | ➖ |
+| 35 | Photo clean-up: photos shrunk, deleted from the device after 28 days. | Photos are resized to 1024 px JPEG when saved. `PhotoCleanup` runs at launch and removes meal and leftover photos older than 28 days. That's the default; Me → Photos can change it to "Keep forever". | ✅ |
+| 36 | On-device usage log dashboard: sessions, clicks, searches, errors, logging methods, most-logged meal, daily logging trend. | `UsageLog` (SwiftData `UsageEvent`, on device only). Me → Usage log shows a dashboard with all seven measures and a trend chart. | ✅ |
+
+## Product rules that sit alongside these
+
+- Everything stays on the phone. No accounts, no network calls, except opening a video the person taps.
+- Food is celebrated, not counted. Numbers live in Insights and Edit meal; Today stays joyful.
+- Never shame: no streaks, no red failure states, and Pip is never sad.
+- Follow `docs/DESIGN.md` for how things look. This file governs *what* the app must do.

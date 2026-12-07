@@ -37,3 +37,7 @@ Every meal is a shape. Every day is a still life. Logging a food drops its MyPla
 - Food and portion data: USDA Food and Nutrient Database for Dietary Studies (FNDDS), public domain.
 - Daily amounts: Dietary Guidelines for Americans 2020–2025, Appendix 3 (Tables A3-2 and A3-5); energy from the Dietary Reference Intakes EER equations.
 - The source data's `fat` field is shown as saturated fat, matching the original app. It may actually be total fat; check before relying on it.
+
+## Requirements
+
+[docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) lists the 36 capabilities carried over from Portion Size and where each one lives in Nouri. Every change has to keep all of them.

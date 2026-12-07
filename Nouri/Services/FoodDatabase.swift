@@ -9,6 +9,7 @@ final class FoodDatabase {
     private(set) var loadError: String?
     private(set) var foods: [Food] = []
     private var index = SearchIndex(foods: [])
+    private let scores = SearchScores.bundled()
     private var byID: [Int: Food] = [:]
 
     init() {}
@@ -31,17 +32,18 @@ final class FoodDatabase {
             apply(loaded)
         } catch {
             loadError = "The food list couldn't be opened."
+            UsageLog.shared.error("Food list failed to load: \(error.localizedDescription)")
         }
     }
 
     private func apply(_ list: [Food]) {
         foods = list
-        index = SearchIndex(foods: list)
+        index = SearchIndex(foods: list, scores: scores)
         byID = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         isLoaded = true
     }
 
-    func search(_ query: String, limit: Int = 40) -> [Food] {
+    func search(_ query: String, limit: Int = 20) -> [Food] {
         index.search(query, limit: limit)
     }
 

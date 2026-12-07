@@ -5,6 +5,10 @@ struct Portion: Hashable, Sendable, Identifiable {
     var label: String
     var grams: Double
     var id: String { "\(label)-\(grams)" }
+
+    /// Typed-in grams: label "g", 1 g per unit, quantity = grams.
+    static let gramsLabel = "g"
+    static let gram = Portion(label: gramsLabel, grams: 1)
 }
 
 extension Portion: Decodable {
@@ -28,12 +32,17 @@ struct Food: Identifiable, Sendable {
     let priority: Int
     let per100g: Nutrients
     let portions: [Portion]
+    /// USDA simplified name, e.g. "milk". Used for ranking.
+    var simplifiedName: String = ""
 
     var defaultPortion: Portion {
         portions.first ?? Portion(label: "100 g", grams: 100)
     }
 
     var group: FoodGroup { per100g.dominantGroup ?? .other }
+
+    /// Keyword classification carried over from Portion Size.
+    var kind: FoodKind { FoodKeywords.kind(name: name, simplifiedName: simplifiedName, category: category) }
 
     /// A friendly size comparison, when the data has one.
     var sizeHint: String? {
@@ -63,6 +72,7 @@ extension Food: Decodable {
     enum CodingKeys: String, CodingKey {
         case id
         case name = "n"
+        case simplifiedName = "sn"
         case synonyms = "s"
         case category = "c"
         case foodType = "t"
@@ -102,7 +112,8 @@ extension Food: Decodable {
             sizeTemplate: try c.decodeIfPresent(String.self, forKey: .sizeTemplate) ?? "",
             priority: try c.decodeIfPresent(Int.self, forKey: .priority) ?? 0,
             per100g: nutrients,
-            portions: try c.decodeIfPresent([Portion].self, forKey: .portions) ?? []
+            portions: try c.decodeIfPresent([Portion].self, forKey: .portions) ?? [],
+            simplifiedName: try c.decodeIfPresent(String.self, forKey: .simplifiedName) ?? ""
         )
     }
 }

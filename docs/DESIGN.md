@@ -152,7 +152,11 @@ Rules: at most one Display line per screen; no italics except quoted food names 
 
 **Portion picker.** A horizontal dial of real household portions (small 101 g · medium 118 g · large 136 g · 1 cup sliced 150 g). The shape preview **grows and shrinks live** with the selection, plus a light haptic on each detent.
 
-**Tab bar (custom).** It floats 12 pt above the home indicator: a frosted cream capsule with four destinations (Today · Diary · Insights · Me). The active tab's indicator is **that tab's own soft shape** behind the icon, and it **morphs** into the next tab's shape when you switch (bouncy spring). The label shows for the active tab only. Content fades out beneath the bar.
+**Tab bar (custom).** It floats 12 pt above the home indicator: a frosted cream capsule with four destinations (Today · Diary · Insights · Me). The active tab's indicator is **that tab's own soft shape** behind the icon, and it **morphs** into the next tab's shape when you switch (bouncy spring). The label shows for the active tab only. Content fades out beneath the bar. Every indicator is a whole, closed shape: Today = sunny, Diary = puff, Insights = pebble (green), Me = blossom. The clover was dropped for Insights because it read as a plus sign. Insights and Learn can be hidden in Me → Screens (REQUIREMENTS #33).
+
+**Today's empty state** follows `mockups/png/S1-Today-New.png`. The six meal glyphs ring the plate, the current meal has a dotted halo, and "Today's plate / fills up as you eat" sits in the middle. Pip sleeps on the rim. Once food lands, the glyphs move out to the rim band and the shapes take the middle.
+
+**Appearance** defaults to Light. Dark and Match iPhone are options in Me.
 
 **Sheets.** Cream surface, 32 pt corners, a grabber, and detents (medium/large). Content staggers in at 50 ms per item, up to 8 items.
 
