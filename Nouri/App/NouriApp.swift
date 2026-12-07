@@ -25,9 +25,12 @@ struct NouriApp: App {
                 .environment(profileStore)
                 .task {
                     await database.load()
-                    PhotoCleanup.run(retentionDays: profileStore.profile.photoRetentionDays, context: container.mainContext)
+                    if profileStore.profile.autoRemoveOldPhotos {
+                        PhotoCleanup.run(retentionDays: 28, context: container.mainContext)
+                    }
+                    SaturatedFatFix.runOnce(database: database, context: container.mainContext)
                 }
-                .tint(Palette.accent)
+                .tint(Palette.ink)  // system controls in Nouri's ink, not green (issue #12)
                 .preferredColorScheme(profileStore.profile.appearance.colorScheme)
         }
         .modelContainer(container)

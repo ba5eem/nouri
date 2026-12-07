@@ -26,7 +26,8 @@ struct RootView: View {
     }
 
     private var tabs: [NouriTab] {
-        NouriTab.allCases.filter { $0 != .insights || profileStore.profile.showInsights }
+        guard FeatureFlags.screenToggles else { return NouriTab.allCases }
+        return NouriTab.allCases.filter { $0 != .insights || profileStore.profile.showInsights }
     }
 
     var body: some View {
@@ -89,7 +90,7 @@ struct RootView: View {
             if !profileStore.hasSeenTutorial { showTutorial = true }
         }
         .onChange(of: profileStore.profile.showInsights) { _, show in
-            if !show && tab == .insights { tab = .today }
+            if FeatureFlags.screenToggles && !show && tab == .insights { tab = .today }
         }
     }
 

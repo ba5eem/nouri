@@ -36,7 +36,7 @@ Every meal is a shape. Every day is a still life. Logging a food drops its MyPla
 
 - Food and portion data: USDA Food and Nutrient Database for Dietary Studies (FNDDS), public domain.
 - Daily amounts: Dietary Guidelines for Americans 2020–2025, Appendix 3 (Tables A3-2 and A3-5); energy from the Dietary Reference Intakes EER equations.
-- The source data's `fat` field is shown as saturated fat, matching the original app. It may actually be total fat; check before relying on it.
+- The original data's `fat` field is USDA FPED *solid fats*, not saturated fat. Nouri uses real saturated fat from USDA FNDDS (`tools/fndds_satfat.py`), matched by food code; 103 regional foods without an FNDDS match are estimated from solid fats. Added sugar is FPED added sugars.
 
 ## Requirements
 

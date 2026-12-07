@@ -13,6 +13,7 @@ struct MeView: View {
     @State private var passwordEntry = ""
     @State private var wrongPassword = false
     @State private var showSetPassword = false
+    @State private var confirmPhotoCleanup = false
 
     var body: some View {
         @Bindable var store = store
@@ -29,7 +30,7 @@ struct MeView: View {
                     dataSection(store: store)
                 }
 
-                if store.profile.showLearn {
+                if !FeatureFlags.screenToggles || store.profile.showLearn {
                     Section("Learn") {
                         NavigationLink { LearnView() } label: {
                             Label("Videos and tutorial", systemImage: "play.rectangle")
@@ -40,7 +41,6 @@ struct MeView: View {
                 Section("About") {
                     LabeledContent("Food data", value: "USDA FNDDS")
                     LabeledContent("Daily amounts", value: "MyPlate · DGA 2020–2025")
-                    LabeledContent("Typeface", value: "Bricolage Grotesque (OFL)")
                     Text("Nouri works offline. Nothing you log leaves this phone unless you export it.")
                         .font(Typo.callout).foregroundStyle(Palette.ink2)
                 }
@@ -56,8 +56,12 @@ struct MeView: View {
                 Text("This can’t be undone.")
             }
             .sheet(isPresented: $showSetPassword) { SetPasswordSheet() }
-            .onChange(of: store.profile.photoRetentionDays) { _, days in
-                PhotoCleanup.run(retentionDays: days, context: context)
+            .confirmationDialog("Remove photos older than 28 days?", isPresented: $confirmPhotoCleanup, titleVisibility: .visible) {
+                Button("Remove old photos", role: .destructive) {
+                    PhotoCleanup.run(retentionDays: 28, context: context)
+                }
+            } message: {
+                Text("The meals and their foods stay. Only the pictures are removed.")
             }
         }
     }
@@ -67,7 +71,7 @@ struct MeView: View {
     private var summarySection: some View {
         Section {
             HStack(spacing: Spacing.m) {
-                PipView(mood: .content, size: 60)
+                PipCompanion(size: 60)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("About \(store.targets.calories) kcal a day")
                         .font(Typo.headline).foregroundStyle(Palette.ink)
@@ -104,6 +108,9 @@ struct MeView: View {
     private func aboutSection(store: ProfileStore) -> some View {
         @Bindable var store = store
         return Section("About you") {
+            Picker("Units", selection: $store.profile.units) {
+                ForEach(UnitSystem.allCases) { Text($0.label).tag($0) }
+            }
             Picker("Sex", selection: $store.profile.sex) {
                 Text("Not set").tag(Sex?.none)
                 ForEach(Sex.allCases) { Text($0.label).tag(Sex?.some($0)) }
@@ -141,9 +148,6 @@ struct MeView: View {
                         ForEach(BreastfeedingStage.allCases) { Text($0.label).tag($0) }
                     }
                 }
-            }
-            Picker("Units", selection: $store.profile.units) {
-                ForEach(UnitSystem.allCases) { Text($0.label).tag($0) }
             }
         }
     }
@@ -189,22 +193,27 @@ struct MeView: View {
                 }
                 Toggle("Show Pip", isOn: $store.profile.pipEnabled)
             }
-            Section {
-                Toggle("Insights", isOn: $store.profile.showInsights)
-                Toggle("Learn (videos)", isOn: $store.profile.showLearn)
-            } header: {
-                Text("Screens")
-            } footer: {
-                Text("Hide screens you don’t need. Nothing is deleted.")
+            if FeatureFlags.screenToggles {
+                Section {
+                    Toggle("Insights", isOn: $store.profile.showInsights)
+                    Toggle("Learn (videos)", isOn: $store.profile.showLearn)
+                } header: {
+                    Text("Screens")
+                } footer: {
+                    Text("Hide screens you don’t need. Nothing is deleted.")
+                }
             }
             Section {
                 NavigationLink("Meal reminders") { RemindersView() }
-                Picker("Keep meal photos", selection: $store.profile.photoRetentionDays) {
-                    Text("28 days").tag(28)
-                    Text("Forever").tag(0)
-                }
+            }
+            Section {
+                LabeledContent("Meal photos", value: photoSummary)
+                Toggle("Remove photos after 28 days", isOn: $store.profile.autoRemoveOldPhotos)
+                Button("Remove photos older than 28 days…", role: .destructive) { confirmPhotoCleanup = true }
+            } header: {
+                Text("Photos")
             } footer: {
-                Text("Photos are made smaller when saved. After 28 days they’re removed from the phone; the meals stay.")
+                Text("Photos are kept until you choose otherwise. They’re made smaller when saved, and removing them never removes the meal.")
             }
             Section {
                 if store.lockHash == nil {
@@ -242,6 +251,13 @@ struct MeView: View {
             NavigationLink { UsageDashboard() } label: { Label("Usage log", systemImage: "chart.bar.xaxis") }
             Button("Erase everything", role: .destructive) { confirmErase = true }
         }
+    }
+
+    private var photoSummary: String {
+        let photos = entries.flatMap { [$0.photo, $0.leftoverPhoto].compactMap { $0 } }
+        let bytes = photos.reduce(0) { $0 + $1.count }
+        let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+        return photos.isEmpty ? "None yet" : "\(photos.count) · \(size)"
     }
 
     private func eraseAll() {

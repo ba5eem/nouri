@@ -15,6 +15,7 @@ struct TodayView: View {
     var onOpenProfile: () -> Void
 
     @State private var now = Date.now
+    @State private var pipCheer = 0
     private let clock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
     private var today: Date { Calendar.current.startOfDay(for: now) }
@@ -35,10 +36,10 @@ struct TodayView: View {
                     }
                     TodayPlate(foods: todaysFoods, day: today, status: slotStatus, current: currentMeal,
                                pipMood: profileStore.profile.pipEnabled ? pipMood : nil,
+                               pipCheer: pipCheer,
                                onSelect: select)
                         .frame(maxWidth: 360)
                         .padding(.horizontal, Spacing.l)
-                    if !loggedEntries.isEmpty { mealCards }
                     limitNote
                     usualChips
                     Spacer(minLength: 230)
@@ -50,6 +51,10 @@ struct TodayView: View {
             bottomControls
         }
         .onReceive(clock) { now = $0 }
+        .onChange(of: todaysFoods.count) { old, new in
+            // Pip cheers whenever food lands on today's plate.
+            if new > old { pipCheer += 1 }
+        }
     }
 
     // MARK: State
@@ -67,11 +72,7 @@ struct TodayView: View {
         todays.filter { $0.skipped || !$0.foods.isEmpty || $0.photo != nil }.sorted { $0.meal.order < $1.meal.order }
     }
 
-    private var pipMood: PipView.Mood {
-        if todaysFoods.isEmpty { return .asleep }
-        let groups = Set(todaysFoods.flatMap { $0.nutrients.plateAmounts().map(\.0) })
-        return groups.count >= 4 ? .delighted : .content
-    }
+    private var pipMood: PipView.Mood { PipMood.today(entries, now: now) }
 
     private var greeting: String {
         switch Calendar.current.component(.hour, from: now) {
@@ -107,33 +108,6 @@ struct TodayView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Spacing.screen)
-    }
-
-    private var mealCards: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Spacing.s) {
-                ForEach(loggedEntries) { entry in
-                    Button { onEdit(entry) } label: {
-                        HStack(spacing: 10) {
-                            MealGlyph(meal: entry.meal, size: 20)
-                                .opacity(entry.skipped ? 0.4 : 1)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(entry.meal.shortName).font(Typo.caption).foregroundStyle(Palette.ink2)
-                                Text(entry.summary).font(Typo.headline).foregroundStyle(Palette.ink).lineLimit(1)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 60)
-                        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.surface))
-                    }
-                    .buttonStyle(PressDownStyle())
-                    .accessibilityLabel("\(entry.meal.name): \(entry.summary)")
-                    .accessibilityHint("Edit this meal")
-                }
-            }
-            .padding(.horizontal, Spacing.screen)
-        }
-        .scrollIndicators(.hidden)
     }
 
     @ViewBuilder private var limitNote: some View {
@@ -239,6 +213,19 @@ struct TodayView: View {
                 ForEach(Meal.allCases) { meal in
                     Text(meal.name).tag(meal)
                 }
+            }
+            let recents = MealLog.recentMeals(in: entries, limit: 6)
+            if !recents.isEmpty {
+                Menu {
+                    ForEach(recents) { recent in
+                        Button {
+                            let inserted = MealLog.repeatMeal(recent, as: currentMeal, day: today, method: "recent", context: context)
+                            onRepeated(inserted, currentMeal)
+                        } label: {
+                            Text("\(recent.summary) · \(recent.meal.shortName)")
+                        }
+                    }
+                } label: { Label("Log a recent meal", systemImage: "arrow.counterclockwise") }
             }
             Divider()
             if let entry = currentEntry, entry.skipped {

@@ -19,24 +19,12 @@ struct PhotoTagView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                topBar
                 photo
                 tagList
             }
             .background(Palette.canvas)
-            .navigationTitle("Tag your \(meal.name.lowercased())")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Menu {
-                        Button { showPhotoOnly = true } label: { Label("Save photo only", systemImage: "photo") }
-                        Button { dismiss(); onRetake() } label: { Label("Retake", systemImage: "camera.rotate") }
-                    } label: { Image(systemName: "ellipsis.circle") }
-                    .accessibilityLabel("More options")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.bold()
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: Binding(get: { pendingPoint != nil }, set: { if !$0 { pendingPoint = nil } })) {
                 FoodPickerSheet(meal: meal, title: "Tag \(tagged.count + 1)") { food, portion, quantity in
                     guard let point = pendingPoint else { return }
@@ -68,6 +56,50 @@ struct PhotoTagView: View {
                 }
             }
         }
+    }
+
+    /// Nouri-styled controls instead of the system toolbar.
+    private var topBar: some View {
+        HStack(spacing: Spacing.m) {
+            Menu {
+                Button { showPhotoOnly = true } label: { Label("Save photo only", systemImage: "photo") }
+                Button { dismiss(); onRetake() } label: { Label("Retake", systemImage: "camera.rotate") }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(Palette.ink)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Palette.surface))
+                    .overlay(Circle().strokeBorder(Palette.rim, lineWidth: 1.5))
+            }
+            .accessibilityLabel("More options")
+
+            Spacer(minLength: 0)
+            VStack(spacing: 0) {
+                Text("Tag your \(meal.name.lowercased())").font(Typo.headline).foregroundStyle(Palette.ink)
+                Text(tagged.isEmpty ? "Tap a food in the photo" : "\(tagged.count) tagged")
+                    .font(Typo.caption).foregroundStyle(Palette.ink2)
+            }
+            Spacer(minLength: 0)
+
+            Button { dismiss() } label: {
+                Text("Done")
+                    .font(Typo.headline)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 18)
+                    .frame(height: 44)
+                    .background(
+                        ZStack {
+                            Capsule().fill(Palette.slabBlack).offset(y: 3)
+                            Capsule().fill(Palette.softBlack)
+                        }
+                    )
+            }
+            .buttonStyle(PressDownStyle())
+        }
+        .padding(.horizontal, Spacing.screen)
+        .padding(.vertical, Spacing.s)
+        .background(Palette.canvas)
     }
 
     private var photo: some View {

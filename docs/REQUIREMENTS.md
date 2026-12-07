@@ -44,7 +44,7 @@ Status key:
 |---|---|---|---|
 | 15 | Daily calories compared with your target. | Insights → Energy: calories against the estimated need. | ✅ |
 | 16 | Food groups in cup/oz equivalents, each compared with target. | Insights → food-group rows ("1 of 2 cup-eq."), plus the balance plate. | ✅ |
-| 17 | Limits: saturated fat and added sugar against a daily maximum, with warnings at the limit. | Insights → Limits, with a warning at 100% using the original message. Today shows a gentle note when a limit is reached. | ✅ |
+| 17 | Limits: saturated fat and added sugar against a daily maximum, with warnings at the limit. | Saturated fat comes from USDA FNDDS ("Fatty acids, total saturated"); added sugar from USDA FPED. Insights → Limits, with a warning at 100% using the original message. Today shows a gentle note when a limit is reached. | ✅ |
 | 18 | Food-group breakdown: tap a group to see contributing foods and % of goal each. | Insights → tap a group → `GroupDetailView`. | ✅ |
 | 19 | Dates: move between days and weeks, or jump to any date. | Diary: week strip with arrows and swipe, day selection, month grid, and "Jump to date" (graphical date picker). Insights: day arrows. | ✅ |
 
@@ -77,17 +77,17 @@ Status key:
 
 | # | Requirement | In Nouri | Status |
 |---|---|---|---|
-| 30 | Tutorial videos: 13 videos (MyPlate groups, Mediterranean, low sodium, low-sugar fruits, labels, SMART goals). | Me → Learn: the original 12 YouTube videos plus the tutorial = 13 items. The videos open in YouTube; they're the only part of the app that goes online, and only when tapped. | ✅ |
-| 31 | Step-by-step tutorial on how to use the app. | `TutorialView`: shown on first launch and from Learn. | ✅ |
+| 30 | Tutorial videos: 13 videos (MyPlate groups, Mediterranean, low sodium, low-sugar fruits, labels, SMART goals). | Me → Learn (moved off the tab bar; Insights took its tab): the original 12 YouTube videos plus the tutorial = 13 items. The videos open in YouTube; they're the only part of the app that goes online, and only when tapped. | ✅ |
+| 31 | Step-by-step tutorial on how to use the app. | `TutorialView`: three large-type slides, shown on first launch and from Learn. | ✅ |
 
 ## Settings and controls
 
 | # | Requirement | In Nouri | Status |
 |---|---|---|---|
 | 32 | Settings password. | Me → Settings lock: set a password. The profile, plan, screens, data and usage log then stay locked until it's entered. The password is stored as a SHA-256 hash. | ✅ |
-| 33 | Hide screens: Portion Summary and Videos can be hidden. | Me → Screens: "Show Insights" (the Portion Summary) and "Show Learn" (the Videos). | ✅ |
+| 33 | Hide screens: Portion Summary and Videos can be hidden. | Built (Me → Screens: "Show Insights" and "Show Learn") but hidden for now behind `FeatureFlags.screenToggles = false`. Flip the flag to bring it back. | ✅ |
 | 34 | Install prompt for the home screen. | Nouri is a native app installed from the App Store or TestFlight, so there's nothing to prompt. | ➖ |
-| 35 | Photo clean-up: photos shrunk, deleted from the device after 28 days. | Photos are resized to 1024 px JPEG when saved. `PhotoCleanup` runs at launch and removes meal and leftover photos older than 28 days. That's the default; Me → Photos can change it to "Keep forever". | ✅ |
+| 35 | Photo clean-up: photos shrunk, deleted from the device after 28 days. | Photos are resized to 1024 px JPEG when saved. Photos are kept by default. Me → Photos shows how many there are and their size, offers "Remove photos after 28 days" (runs `PhotoCleanup` at launch), and a button to remove photos older than 28 days now. | ✅ |
 | 36 | On-device usage log dashboard: sessions, clicks, searches, errors, logging methods, most-logged meal, daily logging trend. | `UsageLog` (SwiftData `UsageEvent`, on device only). Me → Usage log shows a dashboard with all seven measures and a trend chart. | ✅ |
 
 ## Product rules that sit alongside these

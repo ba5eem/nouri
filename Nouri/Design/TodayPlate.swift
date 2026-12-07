@@ -10,6 +10,7 @@ struct TodayPlate: View {
     let status: [Meal: SlotStatus]
     let current: Meal
     var pipMood: PipView.Mood?
+    var pipCheer: Int = 0
     var onSelect: (Meal) -> Void
 
     private var hasFood: Bool { !foods.isEmpty }
@@ -50,7 +51,7 @@ struct TodayPlate: View {
                 }
 
                 if let pipMood {
-                    PipView(mood: pipMood, size: r * 0.4)
+                    PipView(mood: pipMood, size: r * 0.4, cheer: pipCheer)
                         .position(x: r + r * 0.84, y: r + r * 0.8)
                 }
             }

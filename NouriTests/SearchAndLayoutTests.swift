@@ -87,7 +87,8 @@ final class ProfileDecodingTests: XCTestCase {
         XCTAssertEqual(p.age, 30)
         XCTAssertEqual(p.appearance, .light)
         XCTAssertTrue(p.showInsights)
-        XCTAssertEqual(p.photoRetentionDays, 28)
+        XCTAssertEqual(p.photoRetentionDays, 0)
+        XCTAssertFalse(p.autoRemoveOldPhotos)
         XCTAssertEqual(p.reminder(for: .breakfast).hour, 7)
     }
 }

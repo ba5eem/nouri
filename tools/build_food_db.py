@@ -5,8 +5,12 @@ Usage: python3 tools/build_food_db.py path/to/portionsummary/data/food-data.json
 
 Keeps only what the app uses and shortens keys. Nutrient values stay per 100 g:
 cal = kcal, fr/veg/dai = cup-equivalents, gr/pro = ounce-equivalents,
-sf = saturated fat g (the source's "fat" field, as used by Portion Size),
-as = added sugar g (the source's "sugar" field).
+sf = saturated fat g, from USDA FNDDS (tools/fndds_satfat.json, built by tools/fndds_satfat.py).
+     The source's "fat" field is FPED *solid fats*, not saturated fat (olive oil = 0, butter = 81 g).
+     For the ~100 regional foods not in FNDDS (codes 96xxxxxx), saturated fat is estimated as
+     solid fats x the median saturated/solid ratio of matched foods in the same category.
+tf = total fat g (FNDDS), shown in the meal nutrition breakdown.
+as = added sugar g (the source's "sugar" field: FPED added sugars, 4.2 g per teaspoon).
 """
 import json, re, sys
 
@@ -32,6 +36,16 @@ def display_name(name):
     return name
 
 src = json.load(open(sys.argv[1]))
+fndds = json.load(open("tools/fndds_satfat.json"))
+
+# Median saturated / solid-fat ratio per category, for foods FNDDS doesn't cover.
+ratios = {}
+for f in src:
+    hit, solid = fndds.get(str(f["fdc_id"])), float((f.get("macros") or {}).get("fat") or 0)
+    if hit and solid > 0.5:
+        ratios.setdefault(f.get("category", ""), []).append(min(1.0, hit["sat"] / solid))
+median = {c: sorted(v)[len(v) // 2] for c, v in ratios.items()}
+estimated = 0
 out = []
 for f in src:
     m = f.get("macros", {})
@@ -51,6 +65,13 @@ for f in src:
         portions.append([d, round(g, 1)])
     def r(x, n=3):
         return round(float(x or 0), n)
+    hit = fndds.get(str(f["fdc_id"]))
+    if hit:
+        sat, total = hit["sat"], hit["total"]
+    else:
+        solid = float(m.get("fat") or 0)
+        sat, total = solid * median.get(f.get("category", ""), 0.5), solid
+        estimated += 1
     out.append({
         "id": f["fdc_id"],
         "n": display_name(f["name"]),
@@ -64,8 +85,8 @@ for f in src:
         "cal": r(m.get("calories"), 1),
         "fr": r(m.get("fruit")), "veg": r(m.get("vegetable")), "gr": r(m.get("grain")),
         "pro": r(m.get("protein")), "dai": r(m.get("dairy")),
-        "sf": r(m.get("fat"), 2), "as": r(m.get("sugar"), 2),
+        "sf": r(sat, 2), "tf": r(total, 2), "as": r(m.get("sugar"), 2),
         "po": portions,
     })
 json.dump(out, open("Nouri/Resources/Data/foods.json", "w"), separators=(",", ":"), ensure_ascii=False)
-print(len(out), "foods")
+print(len(out), "foods;", estimated, "with estimated saturated fat")

@@ -55,6 +55,9 @@ struct DiaryView: View {
             .background(dayTint.ignoresSafeArea())
             .navigationTitle("Diary")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    PipCompanion(size: 30)
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button { jumpDate = selectedDay; showJump = true } label: { Label("Jump to date", systemImage: "calendar.badge.clock") }

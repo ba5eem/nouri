@@ -1,20 +1,64 @@
 import SwiftUI
 import UIKit
+import Observation
 
-extension View {
-    /// Adds a "hide keyboard" button above the keyboard. Use inside a NavigationStack.
-    func keyboardDoneButton() -> some View {
-        toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button {
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                } label: {
-                    Label("Hide keyboard", systemImage: "keyboard.chevron.compact.down")
+/// Product switches. Off means built but hidden, not deleted.
+enum FeatureFlags {
+    /// Me → Screens (hide Insights / Learn). The owner hid it for now (issue #8); flip to bring it back.
+    static let screenToggles = false
+}
+
+/// Tracks whether the software keyboard is on screen.
+@MainActor
+@Observable
+final class KeyboardObserver {
+    static let shared = KeyboardObserver()
+    private(set) var isVisible = false
+
+    private init() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.isVisible = true }
+        }
+        center.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.isVisible = false }
+        }
+    }
+}
+
+private struct KeyboardHideButton: ViewModifier {
+    @State private var keyboard = KeyboardObserver.shared
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            if keyboard.isVisible {
+                HStack {
+                    Spacer()
+                    Button {
+                        Keyboard.hide()
+                    } label: {
+                        Label("Hide keyboard", systemImage: "keyboard.chevron.compact.down")
+                            .font(Typo.callout.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 40)
+                            .background(Capsule().fill(Palette.softBlack))
+                    }
+                    .accessibilityLabel("Hide keyboard")
                 }
-                .accessibilityLabel("Hide keyboard")
+                .padding(.horizontal, Spacing.screen)
+                .padding(.vertical, 6)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .animation(Motion.snappy, value: keyboard.isVisible)
+    }
+}
+
+extension View {
+    /// Shows a "Hide keyboard" button just above the keyboard whenever it's open.
+    func keyboardDoneButton() -> some View {
+        modifier(KeyboardHideButton())
     }
 }
 

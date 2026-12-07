@@ -40,12 +40,16 @@ struct InsightsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.l) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("For when you feel like nerding out")
-                            .font(Typo.callout).foregroundStyle(Palette.ink2)
-                        Text("The science behind your plate")
-                            .font(Typo.largeTitle).foregroundStyle(Palette.ink)
-                            .accessibilityAddTraits(.isHeader)
+                    HStack(alignment: .center, spacing: Spacing.m) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("For when you feel like nerding out")
+                                .font(Typo.callout).foregroundStyle(Palette.ink2)
+                            Text("The science behind your plate")
+                                .font(Typo.largeTitle).foregroundStyle(Palette.ink)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        Spacer(minLength: 0)
+                        PipCompanion(size: 52)
                     }
 
                     if !targets.isPersonal { ProfileBanner(action: onOpenProfile) }

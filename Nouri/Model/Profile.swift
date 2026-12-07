@@ -129,8 +129,10 @@ struct Profile: Codable, Equatable, Sendable {
     /// "Hide screens": the Portion Summary (Insights) and Videos (Learn).
     var showInsights: Bool = true
     var showLearn: Bool = true
-    /// Photos older than this are removed from the phone; 0 keeps them forever.
-    var photoRetentionDays: Int = 28
+    /// Legacy (kept so old profiles decode). Photos are no longer removed automatically (issue #2).
+    var photoRetentionDays: Int = 0
+    /// Opt-in: remove meal photos older than 28 days at launch. Off by default.
+    var autoRemoveOldPhotos: Bool = false
 
     init() {}
 
@@ -143,7 +145,7 @@ struct Profile: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case sex, age, heightCm, weightKg, activity, plan, lifeStage, trimester, breastfeedingStage, weightGoal, units
-        case pipEnabled, reminders, appearance, showInsights, showLearn, photoRetentionDays
+        case pipEnabled, reminders, appearance, showInsights, showLearn, photoRetentionDays, autoRemoveOldPhotos
     }
 
     /// Every field is optional when reading, so adding settings never wipes a saved profile.
@@ -167,6 +169,7 @@ struct Profile: Codable, Equatable, Sendable {
         showInsights = (try? c.decodeIfPresent(Bool.self, forKey: .showInsights)) ?? d.showInsights
         showLearn = (try? c.decodeIfPresent(Bool.self, forKey: .showLearn)) ?? d.showLearn
         photoRetentionDays = (try? c.decodeIfPresent(Int.self, forKey: .photoRetentionDays)) ?? d.photoRetentionDays
+        autoRemoveOldPhotos = (try? c.decodeIfPresent(Bool.self, forKey: .autoRemoveOldPhotos)) ?? d.autoRemoveOldPhotos
     }
 
     private static let defaults = Profile()

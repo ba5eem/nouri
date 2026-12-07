@@ -7,87 +7,156 @@ struct PipView: View {
 
     var mood: Mood = .calm
     var size: CGFloat = 56
+    /// Bump to make Pip cheer: a big hop and the delighted face for a few seconds (e.g. after a meal is saved).
+    var cheer: Int = 0
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var poked = Date.distantPast
+    @State private var taps = 0
+    @State private var awake = false
+    @State private var cheering = false
+
+    /// Mood after reactions: cheering beats everything; a tap wakes a sleeping Pip for a moment.
+    private var shownMood: Mood {
+        if cheering { return .delighted }
+        if mood == .asleep && awake { return .content }
+        return mood
+    }
+
+    private struct Hop {
+        var y: CGFloat = 0
+        var sx: CGFloat = 1
+        var sy: CGFloat = 1
+        var spin: Double = 0
+    }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
             let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
-            let m = motion(t, sincePoke: context.date.timeIntervalSince(poked))
+            let m = idle(t)
             ZStack {
                 Ellipse()
                     .fill(Color.black.opacity(0.08))
-                    .frame(width: size * (0.7 - m.lift * 0.25), height: size * 0.12)
+                    .frame(width: size * (0.7 - m.lift * 0.5), height: size * 0.12)
                     .offset(y: size * 0.52)
                 ZStack {
-                    SoftShape(kind: .puff, seed: 7, wobble: 0.025, phase: t * 0.6)
+                    SoftShape(kind: .puff, seed: 7, wobble: 0.03, phase: t * 0.8)
                         .fill(Color(hex: 0xE9C566))
                         .offset(y: size * 0.05)
-                    SoftShape(kind: .puff, seed: 7, wobble: 0.025, phase: t * 0.6)
+                    SoftShape(kind: .puff, seed: 7, wobble: 0.03, phase: t * 0.8)
                         .fill(Palette.butter)
-                    PipFace(mood: mood, blink: m.blink)
+                    PipFace(mood: shownMood, blink: m.blink)
                 }
                 .frame(width: size, height: size)
                 .scaleEffect(x: m.squashX, y: m.squashY, anchor: .bottom)
                 .rotationEffect(.degrees(m.sway), anchor: .bottom)
                 .offset(y: -m.lift * size)
-                if mood == .asleep && !reduceMotion {
+                .keyframeAnimator(initialValue: Hop(), trigger: taps) { view, hop in
+                    view
+                        .scaleEffect(x: hop.sx, y: hop.sy, anchor: .bottom)
+                        .rotationEffect(.degrees(hop.spin))
+                        .offset(y: hop.y)
+                } keyframes: { _ in
+                    KeyframeTrack(\.y) {
+                        CubicKeyframe(0, duration: 0.08)
+                        CubicKeyframe(-size * (cheering ? 0.55 : 0.35), duration: 0.22)
+                        SpringKeyframe(0, duration: 0.45, spring: .bouncy)
+                    }
+                    KeyframeTrack(\.sy) {
+                        CubicKeyframe(0.82, duration: 0.08)
+                        CubicKeyframe(1.14, duration: 0.18)
+                        CubicKeyframe(0.88, duration: 0.14)
+                        SpringKeyframe(1, duration: 0.35, spring: .bouncy)
+                    }
+                    KeyframeTrack(\.sx) {
+                        CubicKeyframe(1.16, duration: 0.08)
+                        CubicKeyframe(0.9, duration: 0.18)
+                        CubicKeyframe(1.1, duration: 0.14)
+                        SpringKeyframe(1, duration: 0.35, spring: .bouncy)
+                    }
+                    KeyframeTrack(\.spin) {
+                        CubicKeyframe(0, duration: 0.1)
+                        CubicKeyframe(cheering ? 360 : 0, duration: 0.4)
+                        CubicKeyframe(cheering ? 360 : 0, duration: 0.3)
+                    }
+                }
+                if shownMood == .asleep && !reduceMotion {
                     Zzz(t: t, size: size)
                 }
             }
             .frame(width: size, height: size)
         }
         .contentShape(Rectangle())
-        .onTapGesture {
-            poked = .now
-            Haptics.drop(amount: 0.4)
-        }
+        .onTapGesture { poke() }
+        .onChange(of: cheer) { _, _ in celebrate() }
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Say hello to Pip")
+        .accessibilityAction { poke() }
+    }
+
+    private func poke() {
+        taps += 1
+        Haptics.drop(amount: 0.5)
+        if mood == .asleep {
+            awake = true
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(3))
+                awake = false
+            }
+        }
+    }
+
+    private func celebrate() {
+        cheering = true
+        taps += 1
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(700))
+            taps += 1
+            try? await Task.sleep(for: .seconds(3))
+            cheering = false
+        }
     }
 
     private struct PipMotion { var lift = 0.0, squashX = 1.0, squashY = 1.0, sway = 0.0, blink = false }
 
-    /// Hops, squash-and-stretch, a gentle sway and blinks. Faster and higher when delighted or poked.
-    private func motion(_ t: Double, sincePoke: Double) -> PipMotion {
+    /// Always-on idle motion: sleepy breathing and bobbing, or little hops, sway and blinks when awake.
+    private func idle(_ t: Double) -> PipMotion {
         var m = PipMotion()
         guard !reduceMotion else { return m }
-        if mood == .asleep {
-            let breathe = sin(t * 2 * .pi / 3.6)
-            m.squashX = 1 + breathe * 0.025
-            m.squashY = 1 - breathe * 0.025
-            m.sway = sin(t * 0.9) * 2
+        if shownMood == .asleep {
+            let breathe = sin(t * 2 * .pi / 3.2)
+            m.squashX = 1 + breathe * 0.06
+            m.squashY = 1 - breathe * 0.06
+            m.lift = max(0, breathe) * 0.02
+            m.sway = sin(t * 0.8) * 5
             return m
         }
-        let period: Double = mood == .delighted ? 1.1 : (mood == .content ? 2.6 : 3.4)
-        let height: Double = mood == .delighted ? 0.16 : 0.09
-        let poke = sincePoke < 0.6
-        let cycle = poke ? sincePoke : t.truncatingRemainder(dividingBy: period)
+        let period: Double = shownMood == .delighted ? 1.0 : (shownMood == .content ? 2.2 : 3.0)
+        let height: Double = shownMood == .delighted ? 0.2 : 0.12
+        let cycle = t.truncatingRemainder(dividingBy: period)
         let hopLength = 0.5
         if cycle < hopLength {
             let p = cycle / hopLength
-            m.lift = sin(p * .pi) * (poke ? 0.22 : height)
-            // Stretch in the air, squash on take-off and landing.
+            m.lift = sin(p * .pi) * height
             let edge = max(0, 1 - min(p, 1 - p) * 8)
-            m.squashY = 1 + m.lift * 0.6 - edge * 0.08
-            m.squashX = 1 - m.lift * 0.4 + edge * 0.08
+            m.squashY = 1 + m.lift * 0.8 - edge * 0.1
+            m.squashX = 1 - m.lift * 0.5 + edge * 0.1
         } else {
-            let settle = sin(t * 2 * .pi / 2.4) * 0.015
+            let settle = sin(t * 2 * .pi / 2.0) * 0.025
             m.squashY = 1 + settle
             m.squashX = 1 - settle
         }
-        m.sway = sin(t * 1.4) * 4
-        m.blink = t.truncatingRemainder(dividingBy: 4.3) < 0.14
+        m.sway = sin(t * 1.6) * 6
+        m.blink = t.truncatingRemainder(dividingBy: 3.7) < 0.14
         return m
     }
 
     private var label: String {
-        switch mood {
+        switch shownMood {
         case .asleep: return "Pip is asleep"
         case .calm: return "Pip"
-        case .content: return "Pip looks happy"
+        case .content: return "Pip is smiling"
         case .delighted: return "Pip is delighted"
         }
     }
@@ -145,10 +214,10 @@ private struct PipFace: View {
                     }
                 }
                 var smile = Path()
-                let width = mood == .content ? 0.2 : 0.13
+                let width = mood == .content ? 0.26 : 0.16
                 smile.move(to: CGPoint(x: c.x - width * r, y: c.y + 0.16 * r))
                 smile.addQuadCurve(to: CGPoint(x: c.x + width * r, y: c.y + 0.16 * r),
-                                   control: CGPoint(x: c.x, y: c.y + (mood == .content ? 0.34 : 0.26) * r))
+                                   control: CGPoint(x: c.x, y: c.y + (mood == .content ? 0.46 : 0.3) * r))
                 ctx.stroke(smile, with: ink, style: line)
                 if mood == .content { blush(ctx, c: c, r: r) }
             case .delighted:

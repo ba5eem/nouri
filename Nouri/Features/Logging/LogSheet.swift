@@ -40,10 +40,10 @@ struct LogSheet: View {
                 ScrollView {
                     VStack(spacing: Spacing.l) {
                         if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                            recentMeals
                             if let photo { photoCard(photo) } else { photoPrompt }
                             if !drafts.isEmpty { basket }
                             describeField
-                            recentMeals
                             recentFoods
                         } else {
                             if !drafts.isEmpty { basket }
@@ -213,7 +213,10 @@ struct LogSheet: View {
 
     private var basket: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
-            SectionLabel(text: "On this \(meal.name.lowercased())")
+            HStack {
+                SectionLabel(text: "On this \(meal.name.lowercased())")
+                PipCompanion(size: 34, cheer: drafts.count)
+            }
             ForEach(drafts) { draft in
                 HStack(spacing: Spacing.m) {
                     GroupShapeView(group: draft.food.group, seed: UInt64(draft.food.id))
@@ -264,30 +267,38 @@ struct LogSheet: View {
         }
     }
 
+    /// Recent meals first: one tap logs the same foods again into this meal.
     @ViewBuilder private var recentMeals: some View {
         let list = MealLog.recentMeals(in: entries)
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: Spacing.s) {
-                SectionLabel(text: "Recent meals · one tap to log again")
-                ForEach(list) { entry in
-                    Button { relog(entry) } label: {
-                        HStack(spacing: Spacing.m) {
-                            PlateView(foods: entry.foods, day: entry.day, breathing: false).frame(width: 44, height: 44)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(entry.summary).font(Typo.headline).foregroundStyle(Palette.ink).lineLimit(1)
-                                Text("\(entry.meal.name) · \(entry.day.formatted(.dateTime.weekday(.abbreviated).month().day()))")
-                                    .font(Typo.caption).foregroundStyle(Palette.ink2)
+                SectionLabel(text: "Recent meals · tap to add again")
+                ScrollView(.horizontal) {
+                    HStack(spacing: Spacing.s) {
+                        ForEach(list) { entry in
+                            Button { relog(entry) } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack {
+                                        PlateView(foods: entry.foods, day: entry.day, breathing: false).frame(width: 40, height: 40)
+                                        Spacer(minLength: 0)
+                                        Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(meal.ink)
+                                    }
+                                    Text(entry.summary).font(Typo.headline).foregroundStyle(Palette.ink)
+                                        .lineLimit(2, reservesSpace: true)
+                                        .multilineTextAlignment(.leading)
+                                    Text("\(entry.meal.shortName) · \(entry.day.formatted(.dateTime.weekday(.abbreviated)))")
+                                        .font(Typo.caption).foregroundStyle(Palette.ink2)
+                                }
+                                .padding(12)
+                                .frame(width: 168, alignment: .leading)
+                                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.surface))
                             }
-                            Spacer(minLength: 0)
-                            Image(systemName: "arrow.counterclockwise.circle.fill").font(.title2).foregroundStyle(meal.ink)
+                            .buttonStyle(PressDownStyle())
+                            .accessibilityLabel("Add \(entry.summary) again as \(meal.name.lowercased())")
                         }
-                        .padding(Spacing.s)
-                        .padding(.trailing, Spacing.s)
-                        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.surface))
                     }
-                    .buttonStyle(PressDownStyle())
-                    .accessibilityLabel("Log \(entry.summary) again as \(meal.name.lowercased())")
                 }
+                .scrollIndicators(.hidden)
             }
         }
     }

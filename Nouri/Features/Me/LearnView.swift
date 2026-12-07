@@ -80,7 +80,7 @@ struct LearnView: View {
     }
 }
 
-/// A step-by-step walk through the app. Shown on first launch and from Learn.
+/// A short walk through the app: three slides. Shown on first launch and from Learn.
 struct TutorialView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(ProfileStore.self) private var store
@@ -94,87 +94,107 @@ struct TutorialView: View {
     }
 
     private let steps: [Step] = [
-        Step(title: "Hello, I’m Pip", text: "Nouri celebrates what you eat. Every food you log becomes a soft shape on today’s plate.",
+        Step(title: "Every food is a shape",
+             text: "Log what you eat and today’s plate fills up. I’m Pip. I’ll keep you company.",
              shapes: [], colors: []),
-        Step(title: "Six meals a day", text: "Breakfast, morning snack, lunch, afternoon snack, dinner and evening snack ring the plate. Tap one, or use the meal button above “Add”.",
-             shapes: [.sun, .sunSmall, .arch, .blossomSmall, .crescent, .twinkle],
-             colors: Meal.allCases.map(\.color)),
-        Step(title: "Search or describe", text: "Type a food, or describe the whole meal: “eggs, toast, coffee”. Pick a portion and how many, or type the grams.",
-             shapes: [.blossom, .sunny, .pebble], colors: [FoodGroup.fruit.swatch.fill, FoodGroup.grains.swatch.fill, FoodGroup.protein.swatch.fill]),
-        Step(title: "One photo, many foods", text: "Snap your plate, then tap each food in the picture (banana, oatmeal, milk) and find it. Or save the photo alone with a description.",
-             shapes: [.clover, .drop, .blossom], colors: [FoodGroup.vegetables.swatch.fill, FoodGroup.dairy.swatch.fill, FoodGroup.fruit.swatch.fill]),
-        Step(title: "Again, skipped, leftovers", text: "Re-log a recent meal in one tap. Mark a meal “didn’t eat”. After eating, open the meal, photograph what’s left and slide to how much you ate.",
-             shapes: [.puff, .crescent], colors: [Palette.butter, Color(hex: 0x99B7F5)]),
-        Step(title: "Your diary", text: "Swipe through weeks of plates, see every logged day newest first, jump to any date, and export your history as a PDF from Me.",
-             shapes: [.puff, .puff, .puff], colors: [Color(hex: 0xD5C6E7), Color(hex: 0xE9E1F3), Color(hex: 0xD5C6E7)]),
-        Step(title: "For the curious", text: "Insights shows food groups against your daily amounts, energy, the saturated-fat and added-sugar limits, and trends. Tap a group to see what filled it.",
-             shapes: [.pebble], colors: [FoodGroup.vegetables.swatch.fill]),
-        Step(title: "Make it yours", text: "Add your details in Me for amounts that fit you. Set gentle reminders, and a settings password if you like.",
-             shapes: [.blossom], colors: [Palette.blush])
+        Step(title: "Snap, search or describe",
+             text: "Take one photo and tap each food in it, or just type “eggs, toast, coffee”.",
+             shapes: [.blossom, .sunny, .drop, .clover],
+             colors: [FoodGroup.fruit.swatch.fill, FoodGroup.grains.swatch.fill, FoodGroup.dairy.swatch.fill, FoodGroup.vegetables.swatch.fill]),
+        Step(title: "Look back when curious",
+             text: "Diary keeps every plate. Insights shows the science. Add your details in Me for amounts that fit you.",
+             shapes: [.puff, .pebble, .blossom],
+             colors: [Color(hex: 0xD5C6E7), FoodGroup.vegetables.swatch.fill, Palette.blush])
     ]
 
     var body: some View {
-        VStack(spacing: Spacing.l) {
-            HStack {
-                Spacer()
-                Button("Skip") { finish() }.font(Typo.headline).foregroundStyle(Palette.ink2)
-            }
-            TabView(selection: $page) {
-                ForEach(steps.indices, id: \.self) { i in
-                    VStack(spacing: Spacing.l) {
-                        illustration(steps[i])
-                            .frame(height: 220)
-                        Text(steps[i].title)
-                            .font(Typo.title)
-                            .foregroundStyle(Palette.ink)
-                            .multilineTextAlignment(.center)
-                        Text(steps[i].text)
-                            .font(Typo.body)
-                            .foregroundStyle(Palette.ink2)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, Spacing.l)
-                        Spacer()
-                    }
-                    .tag(i)
-                    .accessibilityElement(children: .combine)
+        GeometryReader { geo in
+            VStack(spacing: 0) {
+                HStack {
+                    Text("\(page + 1) of \(steps.count)")
+                        .font(Typo.callout.weight(.semibold)).foregroundStyle(Palette.ink2)
+                    Spacer()
+                    Button("Skip") { finish() }
+                        .font(Typo.headline).foregroundStyle(Palette.ink2)
+                        .frame(minWidth: 44, minHeight: 44)
                 }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .always))
-            .indexViewStyle(.page(backgroundDisplayMode: .always))
+                .padding(.horizontal, Spacing.screen)
 
-            Button {
-                if page < steps.count - 1 {
-                    withAnimation(Motion.snappy) { page += 1 }
-                } else {
-                    finish()
+                TabView(selection: $page) {
+                    ForEach(steps.indices, id: \.self) { i in
+                        VStack(alignment: .leading, spacing: Spacing.l) {
+                            illustration(steps[i], side: min(geo.size.width - 40, geo.size.height * 0.42))
+                                .frame(maxWidth: .infinity)
+                            Text(steps[i].title)
+                                .font(Typo.display(40, relativeTo: .largeTitle))
+                                .foregroundStyle(Palette.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(steps[i].text)
+                                .font(.system(.title2, design: .rounded).weight(.medium))
+                                .foregroundStyle(Palette.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, Spacing.screen)
+                        .tag(i)
+                        .accessibilityElement(children: .combine)
+                    }
                 }
-            } label: {
-                Text(page < steps.count - 1 ? "Next" : "Let’s eat").frame(maxWidth: .infinity)
+                .tabViewStyle(.page(indexDisplayMode: .never))
+
+                HStack(spacing: 8) {
+                    ForEach(steps.indices, id: \.self) { i in
+                        Capsule().fill(i == page ? Palette.ink : Palette.rim)
+                            .frame(width: i == page ? 28 : 10, height: 10)
+                    }
+                }
+                .animation(Motion.snappy, value: page)
+                .padding(.bottom, Spacing.m)
+                .accessibilityHidden(true)
+
+                Button {
+                    if page < steps.count - 1 {
+                        withAnimation(Motion.snappy) { page += 1 }
+                    } else {
+                        finish()
+                    }
+                } label: {
+                    Text(page < steps.count - 1 ? "Next" : "Let’s eat")
+                        .font(Typo.title2)
+                        .frame(maxWidth: .infinity, minHeight: 60)
+                }
+                .buttonStyle(SlabButtonStyle())
+                .padding(.horizontal, Spacing.screen)
+                .padding(.bottom, Spacing.s)
             }
-            .buttonStyle(SlabButtonStyle())
         }
-        .padding(Spacing.screen)
         .background(Palette.canvas.ignoresSafeArea())
     }
 
     @ViewBuilder
-    private func illustration(_ step: Step) -> some View {
+    private func illustration(_ step: Step, side: CGFloat) -> some View {
         if step.shapes.isEmpty {
-            PipView(mood: .delighted, size: 140)
+            ZStack {
+                Circle().fill(Palette.plate).frame(width: side, height: side)
+                Circle().stroke(Palette.rim, lineWidth: 4).frame(width: side * 0.84, height: side * 0.84)
+                PipView(mood: .delighted, size: side * 0.5)
+            }
+            .frame(width: side, height: side)
         } else {
             ZStack {
-                Circle().fill(Palette.plate).frame(width: 210, height: 210)
-                Circle().stroke(Palette.rim, lineWidth: 3).frame(width: 180, height: 180)
+                Circle().fill(Palette.plate).frame(width: side, height: side)
+                Circle().stroke(Palette.rim, lineWidth: 4).frame(width: side * 0.84, height: side * 0.84)
                 ForEach(step.shapes.indices, id: \.self) { i in
                     let count = step.shapes.count
                     let angle = Double(i) / Double(count) * 2 * .pi - .pi / 2
-                    let distance: CGFloat = count == 1 ? 0 : (count > 3 ? 64 : 40)
+                    let distance = side * 0.2
                     SoftShape(kind: step.shapes[i], seed: UInt64(i + 1))
                         .fill(step.colors[i % max(1, step.colors.count)])
-                        .frame(width: count > 3 ? 40 : 70, height: count > 3 ? 40 : 70)
+                        .frame(width: side * 0.3, height: side * 0.3)
                         .offset(x: cos(angle) * distance, y: sin(angle) * distance)
                 }
             }
+            .frame(width: side, height: side)
         }
     }
 
