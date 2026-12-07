@@ -1,46 +1,109 @@
 import SwiftUI
 import SwiftData
+import Observation
 
 @main
 struct NouriApp: App {
     @State private var database = FoodDatabase()
     @State private var profileStore = ProfileStore()
+    @State private var store = DataStore()
     @Environment(\.scenePhase) private var scenePhase
-    private let container: ModelContainer
 
     init() {
         Fonts.register()
-        do {
-            container = try ModelContainer(for: MealEntry.self, LoggedFood.self, UsageEvent.self)
-        } catch {
-            fatalError("Couldn't open Nouri's data store: \(error)")
-        }
-        UsageLog.shared.configure(container.mainContext)
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(database)
-                .environment(profileStore)
-                .task {
-                    await database.load()
-                    if profileStore.profile.autoRemoveOldPhotos {
-                        PhotoCleanup.run(retentionDays: 28, context: container.mainContext)
-                    }
-                    SaturatedFatFix.runOnce(database: database, context: container.mainContext)
+            Group {
+                if let container = store.container {
+                    RootView()
+                        .modelContainer(container)
+                        .task {
+                            ExportFiles.removeAll()  // exports are for sharing right away, not keeping (#24)
+                            await database.load()
+                            if profileStore.profile.autoRemoveOldPhotos {
+                                PhotoCleanup.run(retentionDays: 28, context: container.mainContext)
+                            }
+                            DayMigration.run(context: container.mainContext)
+                            SaturatedFatFix.runOnce(database: database, context: container.mainContext)
+                        }
+                        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+                            NSTimeZone.resetSystemTimeZone()
+                            DayMigration.run(context: container.mainContext)
+                        }
+                } else {
+                    StoreProblemView(message: store.failure ?? "", retry: store.open)
                 }
-                .tint(Palette.ink)  // system controls in Nouri's ink, not green (issue #12)
-                .preferredColorScheme(profileStore.profile.appearance.colorScheme)
+            }
+            .environment(database)
+            .environment(profileStore)
+            .tint(Palette.ink)  // system controls in Nouri's ink, not green (issue #12)
+            .preferredColorScheme(profileStore.profile.appearance.colorScheme)
         }
-        .modelContainer(container)
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active: UsageLog.shared.startSession()
+            case .active:
+                if store.container == nil { store.open() }
+                UsageLog.shared.startSession()
             case .background: UsageLog.shared.endSession()
             default: break
             }
         }
+    }
+}
+
+/// Opens the meal store. A failure is shown with a retry instead of crashing, and the store on disk is never
+/// deleted or replaced, so the diary is still there once the cause (full storage, a locked phone) is fixed (#37).
+@MainActor
+@Observable
+final class DataStore {
+    private(set) var container: ModelContainer?
+    private(set) var failure: String?
+
+    init() { open() }
+
+    func open() {
+        guard container == nil else { return }
+        do {
+            let opened = try ModelContainer(for: MealEntry.self, LoggedFood.self, UsageEvent.self)
+            container = opened
+            failure = nil
+            UsageLog.shared.configure(opened)
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+}
+
+/// Shown only if the meal store can't be opened.
+struct StoreProblemView: View {
+    let message: String
+    var retry: () -> Void
+
+    var body: some View {
+        VStack(spacing: Spacing.l) {
+            Spacer()
+            PipView(mood: .content, size: 110)
+            Text("Nouri can’t open your meals right now")
+                .font(Typo.title).foregroundStyle(Palette.ink)
+                .multilineTextAlignment(.center)
+            Text("Your diary hasn’t been changed or deleted. This usually clears up after freeing some storage or restarting your iPhone. Then tap Try again.")
+                .font(Typo.body).foregroundStyle(Palette.ink2)
+                .multilineTextAlignment(.center)
+            Button("Try again", action: retry)
+                .buttonStyle(SlabButtonStyle())
+            if !message.isEmpty {
+                Text(message)
+                    .font(Typo.caption).foregroundStyle(Palette.ink2)
+                    .multilineTextAlignment(.center)
+                    .textSelection(.enabled)
+            }
+            Spacer()
+        }
+        .padding(Spacing.xl)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.canvas.ignoresSafeArea())
     }
 }
 

@@ -2,32 +2,76 @@ import Foundation
 import CoreGraphics
 import SwiftData
 
-/// Writes meals. One MealEntry per day and slot; new foods are appended to it.
+/// Writes meals. One MealEntry per calendar day and slot; new foods are appended to it.
+/// Every write reports whether it was saved; on failure the change is rolled back and the person is told (#18).
 @MainActor
 enum MealLog {
+    /// A completed write, with what's needed to undo all of it (#21).
+    struct Logged {
+        var foods: [LoggedFood]
+        var undo: UndoRecord
+    }
+
+    /// The meal as it was before a write, so Undo restores it exactly instead of guessing.
+    struct UndoRecord {
+        let entry: MealEntry
+        let createdEntry: Bool
+        let photo: Data?
+        let note: String
+        let itemCount: Int
+        let skipped: Bool
+        let method: String
+        let loggedAt: Date
+        var foods: [LoggedFood]
+
+        init(entry: MealEntry, created: Bool, foods: [LoggedFood] = []) {
+            self.entry = entry
+            self.createdEntry = created
+            self.photo = entry.photo
+            self.note = entry.note
+            self.itemCount = entry.itemCount
+            self.skipped = entry.skipped
+            self.method = entry.method
+            self.loggedAt = entry.loggedAt
+            self.foods = foods
+        }
+
+        func with(foods: [LoggedFood]) -> UndoRecord {
+            var copy = self
+            copy.foods = foods
+            return copy
+        }
+    }
+
     static func entry(for meal: Meal, on day: Date, in entries: [MealEntry]) -> MealEntry? {
-        let start = Calendar.current.startOfDay(for: day)
-        return entries.first { $0.meal == meal && $0.day == start }
+        let key = CivilDay.key(for: day)
+        return entries.filter { $0.meal == meal && $0.dayKey == key }.max { $0.loggedAt < $1.loggedAt }
     }
 
     /// The day's entry for a slot, created if needed.
     static func entry(for meal: Meal, on day: Date, context: ModelContext) -> MealEntry {
-        let start = Calendar.current.startOfDay(for: day)
-        if let existing = (try? context.fetch(FetchDescriptor<MealEntry>()))?.first(where: { $0.meal == meal && $0.day == start }) {
-            return existing
-        }
-        let entry = MealEntry(day: start, meal: meal)
-        context.insert(entry)
-        return entry
+        findOrCreate(meal, on: day, context: context).entry
     }
 
-    /// Adds drafted foods to the day's meal. Returns the foods that were inserted.
+    private static func findOrCreate(_ meal: Meal, on day: Date, context: ModelContext) -> (entry: MealEntry, created: Bool) {
+        let all = (try? context.fetch(FetchDescriptor<MealEntry>())) ?? []
+        if let existing = MealLog.entry(for: meal, on: day, in: all) { return (existing, false) }
+        let entry = MealEntry(day: day, meal: meal)
+        context.insert(entry)
+        return (entry, true)
+    }
+
+    /// Adds drafted foods to the day's meal. Nil when the save failed (nothing is kept).
     @discardableResult
     static func log(_ drafts: [DraftFood], meal: Meal, day: Date, photo: Data?, note: String = "",
-                    method: String, context: ModelContext) -> [LoggedFood] {
-        let entry = MealLog.entry(for: meal, on: day, context: context)
+                    method: String, context: ModelContext) -> Logged? {
+        let (entry, created) = findOrCreate(meal, on: day, context: context)
+        let before = UndoRecord(entry: entry, created: created)
         entry.skipped = false
-        if let photo { entry.photo = photo }
+        if let photo {
+            if entry.photo != photo { clearTags(of: entry) }  // old tags pointed at the old picture (#38)
+            entry.photo = photo
+        }
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { entry.note = entry.note.isEmpty ? trimmed : entry.note + "\n" + trimmed }
         if entry.method.isEmpty { entry.method = method }
@@ -41,47 +85,54 @@ enum MealLog {
             inserted.append(food)
         }
         entry.loggedAt = now
-        save(context)
+        guard save(context) else { return nil }
         UsageLog.shared.mealLogged(meal, method: method)
-        return inserted
+        return Logged(foods: inserted, undo: before.with(foods: inserted))
     }
 
     /// "Photo only": a picture with a description and item count, no foods tagged.
-    static func logPhotoOnly(photo: Data, note: String, itemCount: Int, meal: Meal, day: Date, context: ModelContext) {
+    @discardableResult
+    static func logPhotoOnly(photo: Data, note: String, itemCount: Int, meal: Meal, day: Date, context: ModelContext) -> Bool {
         let entry = MealLog.entry(for: meal, on: day, context: context)
         entry.skipped = false
+        if entry.photo != photo { clearTags(of: entry) }
         entry.photo = photo
         entry.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         entry.itemCount = itemCount
         entry.method = "photoOnly"
         entry.loggedAt = .now
-        save(context)
+        guard save(context) else { return false }
         UsageLog.shared.mealLogged(meal, method: "photoOnly")
+        return true
     }
 
     /// "Did not eat". Only for a slot with nothing logged.
-    static func skip(_ meal: Meal, day: Date, context: ModelContext) {
+    @discardableResult
+    static func skip(_ meal: Meal, day: Date, context: ModelContext) -> Bool {
         let entry = MealLog.entry(for: meal, on: day, context: context)
-        guard entry.foods.isEmpty else { return }
+        guard entry.foods.isEmpty else { return false }
         entry.skipped = true
         entry.loggedAt = .now
-        save(context)
+        guard save(context) else { return false }
         UsageLog.shared.mealLogged(meal, method: "skipped")
+        return true
     }
 
-    static func unskip(_ entry: MealEntry, context: ModelContext) {
-        if entry.foods.isEmpty && entry.photo == nil && entry.note.isEmpty {
+    @discardableResult
+    static func unskip(_ entry: MealEntry, context: ModelContext) -> Bool {
+        if entry.foods.isEmpty && entry.photo == nil && entry.note.isEmpty && entry.leftoverPhoto == nil {
             context.delete(entry)
         } else {
             entry.skipped = false
         }
-        save(context)
+        return save(context)
     }
 
     /// Repeats the foods of an earlier meal.
     @discardableResult
-    static func repeatMeal(_ source: MealEntry, as meal: Meal, day: Date, method: String, context: ModelContext) -> [LoggedFood] {
-        let entry = MealLog.entry(for: meal, on: day, context: context)
+    static func repeatMeal(_ source: MealEntry, as meal: Meal, day: Date, method: String, context: ModelContext) -> Logged? {
+        let (entry, created) = findOrCreate(meal, on: day, context: context)
+        let before = UndoRecord(entry: entry, created: created)
         entry.skipped = false
         let now = Date.now
         var inserted: [LoggedFood] = []
@@ -93,32 +144,63 @@ enum MealLog {
         }
         if entry.method.isEmpty { entry.method = method }
         entry.loggedAt = now
-        save(context)
+        guard save(context) else { return nil }
         UsageLog.shared.mealLogged(meal, method: method)
-        return inserted
+        return Logged(foods: inserted, undo: before.with(foods: inserted))
     }
 
-    /// Undo: removes the given foods, and their entry if it ends up empty.
-    static func remove(_ foods: [LoggedFood], context: ModelContext) {
-        let entries = Set(foods.compactMap(\.entry).map(\.persistentModelID))
-        for food in foods { context.delete(food) }
-        save(context)
-        if let all = try? context.fetch(FetchDescriptor<MealEntry>()) {
-            for entry in all where entries.contains(entry.persistentModelID) && entry.foods.isEmpty && entry.photo == nil {
+    /// Undo a write: removes exactly the foods it added and puts the meal back as it was.
+    /// A meal the write created is removed only if nothing else has been added to it since (#21).
+    @discardableResult
+    static func undo(_ record: UndoRecord, context: ModelContext) -> Bool {
+        let added = Set(record.foods.map(\.persistentModelID))
+        for food in record.foods where !food.isDeleted { context.delete(food) }
+        let entry = record.entry
+        if !entry.isDeleted {
+            let others = entry.foods.filter { !added.contains($0.persistentModelID) && !$0.isDeleted }
+            if record.createdEntry && others.isEmpty && entry.leftoverPhoto == nil {
                 context.delete(entry)
+            } else {
+                entry.photo = record.photo
+                entry.note = record.note
+                entry.itemCount = record.itemCount
+                entry.skipped = record.skipped
+                entry.method = record.method
+                entry.loggedAt = record.loggedAt
             }
         }
-        save(context)
+        return save(context)
     }
 
-    static func delete(_ entry: MealEntry, context: ModelContext) {
-        UsageLog.shared.record(.mealDeleted, entry.meal.rawValue)
+    @discardableResult
+    static func delete(_ entry: MealEntry, context: ModelContext) -> Bool {
+        let meal = entry.meal.rawValue
         context.delete(entry)
-        save(context)
+        guard save(context) else { return false }
+        UsageLog.shared.record(.mealDeleted, meal)
+        return true
     }
 
-    static func save(_ context: ModelContext) {
-        do { try context.save() } catch { UsageLog.shared.error("Save failed: \(error.localizedDescription)") }
+    /// Tags are positions on one particular picture; when the picture changes they no longer mean anything (#38).
+    static func clearTags(of entry: MealEntry) {
+        for food in entry.foods where food.tag != nil {
+            food.tagX = -1
+            food.tagY = -1
+        }
+    }
+
+    /// Saves, or rolls the failed change back and tells the person. Returns whether it was stored.
+    @discardableResult
+    static func save(_ context: ModelContext) -> Bool {
+        guard context.hasChanges else { return true }
+        do {
+            try context.save()
+            return true
+        } catch {
+            context.rollback()
+            SaveProblem.shared.report(error)
+            return false
+        }
     }
 
     /// The meal most often eaten in this slot over the last four weeks (needs at least two repeats).
@@ -173,6 +255,6 @@ struct DraftFood: Identifiable {
     var grams: Double { portion.grams * quantity }
     var nutrients: Nutrients { food.per100g.scaled(grams / 100) }
     var amountDescription: String {
-        portion.label == Portion.gramsLabel ? "\(Int(quantity.rounded())) g" : "\(Fractions.format(quantity)) × \(portion.label)"
+        portion.label == Portion.gramsLabel ? "\(quantity.safeInt) g" : "\(Fractions.format(quantity)) × \(portion.label)"
     }
 }

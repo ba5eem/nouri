@@ -112,7 +112,8 @@ extension Food: Decodable {
             sizeTemplate: try c.decodeIfPresent(String.self, forKey: .sizeTemplate) ?? "",
             priority: try c.decodeIfPresent(Int.self, forKey: .priority) ?? 0,
             per100g: nutrients,
-            portions: try c.decodeIfPresent([Portion].self, forKey: .portions) ?? [],
+            // A serving that weighs nothing would log nothing; skip any that slip through (#28).
+            portions: (try c.decodeIfPresent([Portion].self, forKey: .portions) ?? []).filter { $0.grams.isFinite && $0.grams > 0 },
             simplifiedName: try c.decodeIfPresent(String.self, forKey: .simplifiedName) ?? ""
         )
     }

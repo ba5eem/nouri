@@ -151,7 +151,7 @@ struct InsightsView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(span == .day ? "Energy" : "Energy, average day").font(Typo.title2).foregroundStyle(Palette.ink)
                     Spacer()
-                    Text("\(Int(eaten.rounded())) of about \(targets.calories) kcal")
+                    Text("\(eaten.safeInt) of about \(targets.calories) kcal")
                         .font(Typo.callout.weight(.semibold).monospacedDigit()).foregroundStyle(Palette.ink)
                 }
                 GeometryReader { geo in
@@ -280,7 +280,7 @@ struct LimitBar: View {
             HStack {
                 Text(name).font(Typo.body).foregroundStyle(Palette.ink)
                 Spacer()
-                Text("\(Int(value.rounded())) of \(Int(limit)) g max")
+                Text("\(value.safeInt) of \(Int(limit)) g max")
                     .font(Typo.callout.monospacedDigit()).foregroundStyle(share >= 1 ? Color(hex: 0xC66A00) : Palette.ink2)
             }
             GeometryReader { geo in
@@ -294,7 +294,7 @@ struct LimitBar: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
-        .accessibilityValue("\(Int(value.rounded())) of \(Int(limit)) grams\(share >= 1 ? ", limit reached" : "")")
+        .accessibilityValue("\(value.safeInt) of \(Int(limit)) grams\(share >= 1 ? ", limit reached" : "")")
     }
 }
 
@@ -343,7 +343,7 @@ struct GroupDetailView: View {
                             HStack {
                                 Text(c.name).font(Typo.body).lineLimit(2)
                                 Spacer()
-                                Text("\(Int((target > 0 ? c.amount / target * 100 : 0).rounded()))% of goal")
+                                Text("\(((target > 0 ? c.amount / target * 100 : 0)).safeInt)% of goal")
                                     .font(Typo.callout.monospacedDigit()).foregroundStyle(group.swatch.ink)
                             }
                             Text("\(format(c.amount)) \(group.unit)").font(Typo.caption).foregroundStyle(Palette.ink2)
@@ -400,7 +400,7 @@ struct BalancePlate: View {
         .animation(Motion.gentle, value: shares.map(\.1))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Plate balance")
-        .accessibilityValue(shares.map { "\($0.0.name) \(Int(($0.1 * 100).rounded())) percent of daily amount" }.joined(separator: ", "))
+        .accessibilityValue(shares.map { "\($0.0.name) \((($0.1 * 100)).safeInt) percent of daily amount" }.joined(separator: ", "))
     }
 }
 

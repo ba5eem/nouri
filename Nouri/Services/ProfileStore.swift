@@ -7,7 +7,8 @@ import CryptoKit
 @Observable
 final class ProfileStore {
     private static let key = "nouri.profile.v1"
-    private static let lockKey = "nouri.settingsLock.sha256"
+    /// Older versions kept an unsalted SHA-256 here; it is replaced by the Keychain verifier on the next unlock.
+    private static let legacyLockKey = "nouri.settingsLock.sha256"
     private static let tutorialKey = "nouri.tutorialSeen"
     private let defaults: UserDefaults
 
@@ -19,14 +20,19 @@ final class ProfileStore {
         didSet { defaults.set(hasSeenTutorial, forKey: Self.tutorialKey) }
     }
 
-    /// Settings password (stored as a SHA-256 hash). Unlocked state lasts until the app closes.
-    private(set) var lockHash: String?
+    /// Settings password: a PBKDF2 verifier in the Keychain (#30). Unlocked state lasts until the app closes.
+    private let vault: PasswordVault
+    private(set) var hasPassword = false
     var isUnlocked = false
+    /// Wrong attempts in a row, and when the next attempt is allowed.
+    private(set) var failedAttempts = 0
+    private(set) var retryAfter: Date?
 
-    var isLocked: Bool { lockHash != nil && !isUnlocked }
+    var isLocked: Bool { hasPassword && !isUnlocked }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, vault: PasswordVault = PasswordVault()) {
         self.defaults = defaults
+        self.vault = vault
         if let data = defaults.data(forKey: Self.key),
            let stored = try? JSONDecoder().decode(Profile.self, from: data) {
             profile = stored
@@ -34,7 +40,7 @@ final class ProfileStore {
             profile = Profile()
         }
         hasSeenTutorial = defaults.bool(forKey: Self.tutorialKey)
-        lockHash = defaults.string(forKey: Self.lockKey)
+        hasPassword = vault.hasPassword || defaults.string(forKey: Self.legacyLockKey) != nil
     }
 
     var targets: PlateTargets { MyPlateCalculator.targets(for: profile) }
@@ -45,28 +51,56 @@ final class ProfileStore {
         }
     }
 
-    private static func hash(_ password: String) -> String {
+    private static func legacyHash(_ password: String) -> String {
         SHA256.hash(data: Data(password.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    func setPassword(_ password: String) {
-        let h = Self.hash(password)
-        lockHash = h
+    @discardableResult
+    func setPassword(_ password: String) -> Bool {
+        guard vault.set(password) else { return false }
+        defaults.removeObject(forKey: Self.legacyLockKey)
+        hasPassword = true
         isUnlocked = true
-        defaults.set(h, forKey: Self.lockKey)
+        failedAttempts = 0
+        retryAfter = nil
+        return true
     }
 
     func removePassword() {
-        lockHash = nil
+        vault.remove()
+        defaults.removeObject(forKey: Self.legacyLockKey)
+        hasPassword = false
         isUnlocked = false
-        defaults.removeObject(forKey: Self.lockKey)
+        failedAttempts = 0
+        retryAfter = nil
+    }
+
+    enum UnlockResult: Equatable { case unlocked, wrong, waitUntil(Date) }
+
+    /// After 5 wrong tries, each further try waits longer: 30 s, 1 min, 2 min … up to 15 min.
+    func attemptUnlock(_ password: String, now: Date = .now) -> UnlockResult {
+        if let until = retryAfter, until > now { return .waitUntil(until) }
+        var ok = vault.verify(password)
+        if !ok, let legacy = defaults.string(forKey: Self.legacyLockKey), Self.legacyHash(password) == legacy {
+            ok = true
+            if vault.set(password) { defaults.removeObject(forKey: Self.legacyLockKey) }  // upgrade once
+        }
+        if ok {
+            isUnlocked = true
+            failedAttempts = 0
+            retryAfter = nil
+            return .unlocked
+        }
+        failedAttempts += 1
+        if failedAttempts >= 5 {
+            let wait = min(900, 30 * pow(2, Double(failedAttempts - 5)))
+            retryAfter = now.addingTimeInterval(wait)
+        }
+        return .wrong
     }
 
     @discardableResult
-    func unlock(_ password: String) -> Bool {
-        isUnlocked = Self.hash(password) == lockHash
-        return isUnlocked
-    }
+    func unlock(_ password: String) -> Bool { attemptUnlock(password) == .unlocked }
 
     func reset() {
         profile = Profile()

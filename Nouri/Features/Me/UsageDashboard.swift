@@ -5,7 +5,7 @@ import Charts
 /// On-device usage log, like Portion Size's analytics dashboard: sessions, taps, searches,
 /// errors, logging methods, most-logged meal and the daily logging trend.
 struct UsageDashboard: View {
-    @Query(sort: \UsageEvent.date, order: .reverse) private var events: [UsageEvent]
+    @State private var events: [UsageEvent] = []
     @State private var confirmClear = false
 
     private func events(_ e: UsageLog.Event) -> [UsageEvent] { events.filter { $0.name == e.rawValue } }
@@ -69,10 +69,14 @@ struct UsageDashboard: View {
                 if methods.isEmpty { Text("Nothing logged yet.").foregroundStyle(Palette.ink2) }
                 ForEach(methods, id: \.0) { name, count in stat(methodName(name), "\(count)") }
             }
-            Section("Top searches") {
-                let list = top(events(.search))
-                if list.isEmpty { Text("No searches yet.").foregroundStyle(Palette.ink2) }
-                ForEach(list, id: \.0) { q, count in stat(q, "\(count)") }
+            Section {
+                let searches = events(.search)
+                stat("Searches typed", "\(searches.filter { $0.detail != "picked" }.count)")
+                stat("Foods picked from search", "\(searches.filter { $0.detail == "picked" }.count)")
+            } header: {
+                Text("Searches")
+            } footer: {
+                Text("Counted only. The words you search for aren’t kept.")
             }
             Section("Most-tapped") {
                 let list = top(events(.tap))
@@ -92,15 +96,16 @@ struct UsageDashboard: View {
             Section {
                 Button("Clear usage log", role: .destructive) { confirmClear = true }
             } footer: {
-                Text("Kept only on this phone. Never sent anywhere.")
+                Text("Kept only on this phone for \(UsageLog.retentionDays) days. Never sent anywhere.")
             }
         }
         .scrollContentBackground(.hidden)
         .background(Palette.canvas)
         .navigationTitle("Usage log")
         .confirmationDialog("Clear the usage log?", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("Clear", role: .destructive) { UsageLog.shared.clear() }
+            Button("Clear", role: .destructive) { UsageLog.shared.clear(); events = [] }
         }
+        .onAppear { events = UsageLog.shared.events() }
     }
 
     private func stat(_ title: String, _ value: String) -> some View {

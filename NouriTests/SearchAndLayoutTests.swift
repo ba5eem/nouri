@@ -121,3 +121,44 @@ final class PlateLayoutTests: XCTestCase {
         XCTAssertEqual(amounts.first?.1, 1)
     }
 }
+
+final class BundledDataTests: XCTestCase {
+    /// Every bundled serving must weigh something (#28).
+    func testEveryBundledPortionHasPositiveWeight() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "foods", withExtension: "json"))
+        let foods = try JSONDecoder().decode([Food].self, from: Data(contentsOf: url))
+        XCTAssertGreaterThan(foods.count, 6000)
+        for food in foods {
+            for portion in food.portions {
+                XCTAssertTrue(portion.grams.isFinite && portion.grams > 0, "\(food.id) \(portion.label)")
+            }
+        }
+    }
+}
+
+@MainActor
+final class NumberFieldParsingTests: XCTestCase {
+    func testRejectsUnsafeInput() {
+        let range: ClosedRange<Double> = 1...120
+        XCTAssertEqual(NumberField.parse("1e30", decimal: false, range: range), .invalid)
+        XCTAssertEqual(NumberField.parse("nan", decimal: true, range: range), .invalid)
+        XCTAssertEqual(NumberField.parse("inf", decimal: true, range: range), .invalid)
+        XCTAssertEqual(NumberField.parse("-5", decimal: true, range: range), .invalid)
+        XCTAssertEqual(NumberField.parse("500", decimal: false, range: range), .invalid)
+        XCTAssertEqual(NumberField.parse("30.5", decimal: false, range: range), .invalid)
+        XCTAssertEqual(NumberField.parse("1.2.3", decimal: true, range: range), .invalid)
+    }
+
+    func testAcceptsValidInput() {
+        XCTAssertEqual(NumberField.parse("", decimal: true, range: 0...10), .empty)
+        XCTAssertEqual(NumberField.parse("42", decimal: false, range: 1...120), .value(42))
+        XCTAssertEqual(NumberField.parse("62,5", decimal: true, range: 10...350), .value(62.5))
+    }
+
+    func testSafeIntNeverTraps() {
+        XCTAssertEqual(Double.nan.safeInt, 0)
+        XCTAssertEqual(Double.infinity.safeInt, 0)
+        XCTAssertEqual(1e300.safeInt, 1_000_000_000_000_000)
+        XCTAssertEqual(2.6.safeInt, 3)
+    }
+}

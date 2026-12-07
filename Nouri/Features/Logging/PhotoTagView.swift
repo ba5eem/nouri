@@ -110,12 +110,22 @@ struct PhotoTagView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: geo.size.width, height: geo.size.height)
-                    .accessibilityLabel("Meal photo. Tap a food to tag it.")
+                    // VoiceOver and Switch Control can't tap a spot, so activating the photo adds a food
+                    // at an automatic position (#33).
+                    .accessibilityLabel("Meal photo with \(tagged.count) tagged foods")
+                    .accessibilityHint("Double-tap to add a food")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { addWithoutPosition() }
                 ForEach(Array(tagged.enumerated()), id: \.element.id) { index, draft in
                     if let tag = draft.tag {
                         TagMarker(number: index + 1, color: draft.food.group.swatch.fill, label: draft.food.name.shortFoodName)
                             .position(x: rect.minX + tag.x * rect.width, y: rect.minY + tag.y * rect.height)
                             .onTapGesture { editing = draft }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Tag \(index + 1), \(draft.food.name), \(draft.amountDescription)")
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAction { editing = draft }
+                            .accessibilityAction(named: "Remove") { remove(draft) }
                             .transition(.scale.combined(with: .opacity))
                     }
                 }
@@ -147,39 +157,67 @@ struct PhotoTagView: View {
                             .font(Typo.callout).foregroundStyle(Palette.ink2)
                     }
                 }
+                addButton
             } else {
                 ScrollView {
                     VStack(spacing: Spacing.s) {
                         ForEach(Array(tagged.enumerated()), id: \.element.id) { index, draft in
                             HStack(spacing: Spacing.m) {
-                                Text("\(index + 1)")
-                                    .font(Typo.headline)
-                                    .frame(width: 30, height: 30)
-                                    .background(Circle().fill(draft.food.group.swatch.fill))
-                                    .foregroundStyle(draft.food.group.swatch.ink)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(draft.food.name).font(Typo.headline).foregroundStyle(Palette.ink).lineLimit(1)
-                                    Text(draft.amountDescription).font(Typo.callout).foregroundStyle(Palette.ink2)
+                                Button { editing = draft } label: {
+                                    HStack(spacing: Spacing.m) {
+                                        Text("\(index + 1)")
+                                            .font(Typo.headline)
+                                            .frame(width: 30, height: 30)
+                                            .background(Circle().fill(draft.food.group.swatch.fill))
+                                            .foregroundStyle(draft.food.group.swatch.ink)
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(draft.food.name).font(Typo.headline).foregroundStyle(Palette.ink).lineLimit(1)
+                                            Text(draft.amountDescription).font(Typo.callout).foregroundStyle(Palette.ink2)
+                                        }
+                                        Spacer(minLength: 0)
+                                    }
+                                    .contentShape(Rectangle())
                                 }
-                                Spacer(minLength: 0)
-                                Button {
-                                    withAnimation(Motion.snappy) { drafts.removeAll { $0.id == draft.id } }
-                                } label: { Image(systemName: "minus.circle.fill").font(.title3) }
-                                .foregroundStyle(Palette.ink2)
-                                .accessibilityLabel("Remove tag \(index + 1), \(draft.food.name)")
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Tag \(index + 1), \(draft.food.name), \(draft.amountDescription)")
+                                .accessibilityHint("Change the amount")
+                                Button { remove(draft) } label: { Image(systemName: "minus.circle.fill").font(.title3) }
+                                    .foregroundStyle(Palette.ink2)
+                                    .accessibilityLabel("Remove tag \(index + 1), \(draft.food.name)")
                             }
-                            .contentShape(Rectangle())
-                            .onTapGesture { editing = draft }
                         }
                     }
                 }
                 .frame(maxHeight: 190)
-                Text("Tap the photo to tag another food.").font(Typo.caption).foregroundStyle(Palette.ink2)
+                HStack {
+                    Text("Tap the photo to tag another food.").font(Typo.caption).foregroundStyle(Palette.ink2)
+                    Spacer(minLength: 0)
+                    addButton
+                }
             }
         }
         .padding(Spacing.screen)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.canvas)
+    }
+
+    /// Adds a food without tapping the photo; the tag goes to the next free spot on a 3×3 grid.
+    private var addButton: some View {
+        Button { addWithoutPosition() } label: {
+            Label("Add a food", systemImage: "plus")
+                .font(Typo.callout.weight(.semibold))
+        }
+        .buttonStyle(ChipStyle(selected: false, tint: meal.color, ink: meal.ink))
+    }
+
+    private func addWithoutPosition() {
+        let n = tagged.count % 9
+        Haptics.tick()
+        pendingPoint = CGPoint(x: 0.25 + 0.25 * Double(n % 3), y: 0.25 + 0.25 * Double(n / 3))
+    }
+
+    private func remove(_ draft: DraftFood) {
+        withAnimation(Motion.snappy) { drafts.removeAll { $0.id == draft.id } }
     }
 
     private func fittedRect(_ imageSize: CGSize, in box: CGSize) -> CGRect {

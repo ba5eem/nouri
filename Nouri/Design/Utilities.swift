@@ -69,14 +69,17 @@ enum Keyboard {
 }
 
 /// A typed number field: no tapping a stepper 150 times.
+/// Only finite values inside `range` reach the binding, so pasted text like "1e30" can't crash or be saved (#17).
 struct NumberField: View {
     let title: String
     @Binding var value: Double?
     var unit: String = ""
     var allowsDecimal: Bool = true
     var prompt: String = "Not set"
+    var range: ClosedRange<Double> = 0...100_000
 
     @State private var text = ""
+    @State private var invalid = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -88,7 +91,7 @@ struct NumberField: View {
                 .multilineTextAlignment(.trailing)
                 .focused($focused)
                 .frame(maxWidth: 110)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(invalid ? Color(hex: 0xC66A00) : Palette.ink)
             if !unit.isEmpty {
                 Text(unit).foregroundStyle(Palette.ink2)
             }
@@ -98,16 +101,44 @@ struct NumberField: View {
             if !focused { text = NumberField.format(newValue, decimal: allowsDecimal) }
         }
         .onChange(of: text) { _, newText in
-            let cleaned = newText.replacingOccurrences(of: ",", with: ".")
-            if cleaned.isEmpty { value = nil } else if let number = Double(cleaned) { value = number }
+            switch NumberField.parse(newText, decimal: allowsDecimal, range: range) {
+            case .empty: invalid = false; value = nil
+            case .value(let number): invalid = false; value = number
+            case .invalid: invalid = true
+            }
+        }
+        .onChange(of: focused) { _, isFocused in
+            // Leaving the field: show the last accepted value instead of rejected text.
+            if !isFocused && invalid { invalid = false; text = NumberField.format(value, decimal: allowsDecimal) }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityHint(invalid ? "Enter a number from \(NumberField.format(range.lowerBound, decimal: allowsDecimal)) to \(NumberField.format(range.upperBound, decimal: allowsDecimal))" : "")
+    }
+
+    enum Parsed: Equatable { case empty, value(Double), invalid }
+
+    /// Accepts "." or "," as the decimal mark; rejects NaN, infinity, exponents and anything outside `range`.
+    static func parse(_ text: String, decimal: Bool, range: ClosedRange<Double>) -> Parsed {
+        let cleaned = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        if cleaned.isEmpty { return .empty }
+        let allowed = Set(decimal ? "0123456789." : "0123456789")
+        guard cleaned.allSatisfy({ allowed.contains($0) }), cleaned.filter({ $0 == "." }).count <= 1,
+              let number = Double(cleaned), number.isFinite, range.contains(number) else { return .invalid }
+        return .value(decimal ? number : number.rounded())
     }
 
     static func format(_ value: Double?, decimal: Bool) -> String {
-        guard let value else { return "" }
-        if !decimal || value.rounded() == value { return String(Int(value.rounded())) }
+        guard let value, value.isFinite, abs(value) < 1e9 else { return "" }
+        if !decimal || value.rounded() == value { return String(value.safeInt) }
         return String(format: "%.1f", value)
+    }
+}
+
+extension Double {
+    /// Int conversion that can't trap: NaN → 0, huge values clamp.
+    var safeInt: Int {
+        guard isFinite else { return 0 }
+        return Int(Swift.min(Swift.max(rounded(), -1e15), 1e15))
     }
 }
 

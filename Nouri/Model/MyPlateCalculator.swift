@@ -65,47 +65,18 @@ enum MyPlateCalculator {
     static func targets(for profile: Profile) -> PlateTargets {
         guard let sex = profile.sex, let age = profile.age,
               let heightCm = profile.heightCm, let weightKg = profile.weightKg,
-              age > 0, heightCm > 0, weightKg > 0 else { return .fallback }
+              ProfileLimits.age.contains(Double(age)),
+              ProfileLimits.heightCm.contains(heightCm),
+              ProfileLimits.weightKg.contains(weightKg) else { return .fallback }
+        // Under 3 the original app used general amounts; kept.
+        guard age >= 3 else { return .fallback }
 
         let female = sex == .female
-        let w = weightKg
-        let h = heightCm / 100
-        let a = Double(age)
-
-        // Estimated energy requirement (same branches as the original app).
-        let eer: Double
-        if age >= 1 && age <= 3 {
-            eer = (89 * w - 100) + 20
-        } else if age > 3 && age <= 8 {
-            eer = female ? 135.3 - 30.8 * a + (10 * w + 934 * h) + 20
-                         : 88.5 - 61.9 * a + (15.91 * w + 701 * h) + 20
-        } else if age >= 9 && age <= 18 {
-            eer = female ? 135.3 - 30.8 * a + (10 * w + 934 * h) + 25
-                         : 88.5 - 61.9 * a + (15.91 * w + 701 * h) + 25
-        } else if age >= 19 {
-            eer = female ? 354 - 6.91 * a + (9.36 * w + 726 * h)
-                         : 662 - 9.53 * a + (15.91 * w + 540 * h)
-        } else {
+        let pa = activityCoefficient(profile.activity, age: age, female: female)
+        guard let eer = estimatedEnergy(age: age, female: female, kg: weightKg, meters: heightCm / 100, pa: pa) else {
             return .fallback
         }
-
-        // Physical-activity coefficient.
-        let level: Int  // 0 sedentary, 1 low active, 3 very active
-        switch profile.activity {
-        case .lessThan30: level = 0
-        case .between30And60: level = 1
-        case .moreThan60: level = 3
-        }
-        let coefficients: [Double]
-        if age >= 19 {
-            coefficients = female ? [1.00, 1.12, 1.27, 1.45] : [1.00, 1.11, 1.25, 1.48]
-        } else if age >= 3 {
-            coefficients = female ? [1.00, 1.16, 1.31, 1.56] : [1.00, 1.13, 1.26, 1.42]
-        } else {
-            return .fallback
-        }
-
-        var calories = Int((eer * coefficients[level]).rounded())
+        var calories = eer.safeInt
 
         switch profile.weightGoal {
         case .lose: calories -= 500
@@ -113,7 +84,9 @@ enum MyPlateCalculator {
         case .maintain: break
         }
 
-        switch profile.lifeStage {
+        // Pregnancy and breastfeeding only count for a female profile of child-bearing age,
+        // even if an older saved profile still holds one (#35).
+        switch ProfileLimits.effectiveLifeStage(profile) {
         case .pregnant:
             switch profile.trimester {
             case .first: break
@@ -141,9 +114,62 @@ enum MyPlateCalculator {
             grains: row.grain,
             protein: row.protein,
             dairy: dairy,
-            saturatedFat: Int((Double(calories) * 0.1 / 9).rounded()),
-            addedSugar: Int((Double(calories) * 0.1 / 4).rounded()),
+            saturatedFat: ((Double(calories) * 0.1 / 9)).safeInt,
+            addedSugar: ((Double(calories) * 0.1 / 4)).safeInt,
             isPersonal: true
         )
+    }
+
+    /// Estimated Energy Requirement, IOM Dietary Reference Intakes (2005), equations for ages 3 and up.
+    /// The activity coefficient multiplies only the weight and height terms (#16):
+    ///   women 19+:  354 − 6.91·age + PA·(9.36·kg + 726·m)
+    ///   men 19+:    662 − 9.53·age + PA·(15.91·kg + 539.6·m)
+    ///   girls 3–18: 135.3 − 30.8·age + PA·(10·kg + 934·m) + 20 (3–8) or + 25 (9–18)
+    ///   boys 3–18:  88.5 − 61.9·age + PA·(26.7·kg + 903·m) + 20 (3–8) or + 25 (9–18)
+    static func estimatedEnergy(age: Int, female: Bool, kg: Double, meters: Double, pa: Double) -> Double? {
+        let a = Double(age)
+        let value: Double
+        switch age {
+        case 3...18:
+            let deposition: Double = age <= 8 ? 20 : 25
+            value = female
+                ? 135.3 - 30.8 * a + pa * (10 * kg + 934 * meters) + deposition
+                : 88.5 - 61.9 * a + pa * (26.7 * kg + 903 * meters) + deposition
+        case 19...:
+            value = female
+                ? 354 - 6.91 * a + pa * (9.36 * kg + 726 * meters)
+                : 662 - 9.53 * a + pa * (15.91 * kg + 539.6 * meters)
+        default:
+            return nil
+        }
+        return value.isFinite ? value : nil
+    }
+
+    /// DRI physical-activity coefficients. Nouri's three activity choices map to sedentary, low active and very active.
+    static func activityCoefficient(_ activity: Activity, age: Int, female: Bool) -> Double {
+        let table: [Double]
+        if age >= 19 {
+            table = female ? [1.00, 1.12, 1.27, 1.45] : [1.00, 1.11, 1.25, 1.48]
+        } else {
+            table = female ? [1.00, 1.16, 1.31, 1.56] : [1.00, 1.13, 1.26, 1.42]
+        }
+        switch activity {
+        case .lessThan30: return table[0]
+        case .between30And60: return table[1]
+        case .moreThan60: return table[3]
+        }
+    }
+}
+
+/// Valid ranges for profile values. Out-of-range or legacy values fall back to general amounts.
+enum ProfileLimits {
+    static let age: ClosedRange<Double> = 1...120
+    static let heightCm: ClosedRange<Double> = 50...250
+    static let weightKg: ClosedRange<Double> = 10...350
+
+    /// Life stage that applies: only for a female profile aged 9–60.
+    static func effectiveLifeStage(_ profile: Profile) -> LifeStage {
+        guard profile.sex == .female, let age = profile.age, (9...60).contains(age) else { return .none }
+        return profile.lifeStage
     }
 }

@@ -65,7 +65,7 @@ struct PortionView: View {
         .safeAreaInset(edge: .bottom) {
             Button {
                 if mode == .grams {
-                    onDone(Portion.gram, max(1, grams ?? 0))
+                    onDone(Portion.gram, min(5000, max(1, grams ?? 0)))
                 } else {
                     onDone(portion, quantity)
                 }
@@ -73,7 +73,7 @@ struct PortionView: View {
                 Text(confirmTitle).frame(maxWidth: .infinity)
             }
             .buttonStyle(SlabButtonStyle())
-            .disabled(mode == .grams && (grams ?? 0) <= 0)
+            .disabled(!(chosenGrams > 0) || !chosenGrams.isFinite)
             .padding(Spacing.screen)
             .background(Palette.canvas.opacity(0.95))
         }
@@ -132,7 +132,7 @@ struct PortionView: View {
             @unknown default: break
             }
         }
-        Text("About \(Int((portion.grams * quantity).rounded())) g")
+        Text("About \((portion.grams * quantity).safeInt) g")
             .font(Typo.callout).foregroundStyle(Palette.ink2)
             .frame(maxWidth: .infinity)
     }
@@ -140,7 +140,7 @@ struct PortionView: View {
     private var gramsField: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             SectionLabel(text: "Weight")
-            NumberField(title: "Grams", value: $grams, unit: "g", allowsDecimal: false, prompt: "0")
+            NumberField(title: "Grams", value: $grams, unit: "g", allowsDecimal: false, prompt: "0", range: 0...5000)
                 .font(Typo.title2)
                 .padding(Spacing.m)
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.surface))
@@ -178,7 +178,7 @@ struct PortionView: View {
             HStack {
                 Text("Energy").font(Typo.body).foregroundStyle(Palette.ink)
                 Spacer()
-                Text("\(Int(nutrients.calories.rounded())) kcal").font(Typo.body.monospacedDigit()).foregroundStyle(Palette.ink2)
+                Text("\(nutrients.calories.safeInt) kcal").font(Typo.body.monospacedDigit()).foregroundStyle(Palette.ink2)
             }
             .accessibilityElement(children: .combine)
         }

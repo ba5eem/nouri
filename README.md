@@ -19,7 +19,7 @@ Every meal is a shape. Every day is a still life. Logging a food drops its MyPla
 
 1. Open `Nouri.xcodeproj` in Xcode 16 or later.
 2. Select the **Nouri** target → Signing & Capabilities → choose your team (change the bundle ID `app.nouri.Nouri` if it's taken).
-3. Run on an iPhone or simulator with iOS 17+. `⌘U` runs the unit tests (MyPlate calculator, search, plate layout).
+3. Run on an iPhone or simulator with iOS 17+. `⌘U` runs the tests: MyPlate calculator, search, plate layout, bundled data, and SwiftData integration tests (logging, undo, travel, export). GitHub Actions runs the same suite plus a Release build on every push (`.github/workflows/ci.yml`).
 
 ## Layout
 

@@ -12,8 +12,9 @@ enum PhotoCleanup {
         for entry in entries where entry.loggedAt < cutoff && (entry.photo != nil || entry.leftoverPhoto != nil) {
             entry.photo = nil
             entry.leftoverPhoto = nil
+            MealLog.clearTags(of: entry)  // tags belonged to the removed picture (#38)
             changed = true
         }
-        if changed { try? context.save() }
+        if changed { MealLog.save(context) }
     }
 }

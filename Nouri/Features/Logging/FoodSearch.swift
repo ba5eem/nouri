@@ -2,35 +2,83 @@ import SwiftUI
 import SwiftData
 
 /// Search results for a query; a comma-separated description shows a few results per phrase.
+/// Ranking runs off the main thread after a short pause in typing, and only the newest query's results are shown (#34).
 struct FoodSearchResults: View {
     @Environment(FoodDatabase.self) private var database
     let query: String
     var onPick: (Food) -> Void
 
+    @State private var results: [PhraseResults] = []
+    @State private var shownQuery = ""
+
+    /// Long pastes are capped so one search can't stall the phone.
+    static let maxPhrases = 8
+    static let maxLength = 300
+
     var body: some View {
-        let phrases = SearchIndex.phrases(in: query)
-        let groups = phrases.count > 1 ? phrases : [query]
         VStack(alignment: .leading, spacing: Spacing.l) {
-            if !database.isLoaded {
+            if let error = database.loadError {
+                VStack(alignment: .leading, spacing: Spacing.s) {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .font(Typo.headline).foregroundStyle(Palette.ink)
+                    Text("Search needs Nouri’s built-in food list. Try again; if it keeps failing, reinstalling Nouri from the App Store restores it.")
+                        .font(Typo.callout).foregroundStyle(Palette.ink2)
+                    Button("Try again") { Task { await database.load() } }
+                        .buttonStyle(ChipStyle(selected: true, tint: Palette.butter, ink: Palette.ink))
+                }
+                .padding(Spacing.m)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.surface))
+            } else if !database.isLoaded {
                 ProgressView("Opening the pantry…").frame(maxWidth: .infinity)
             }
-            ForEach(groups, id: \.self) { phrase in
-                let found = database.search(phrase, limit: groups.count > 1 ? 4 : 20)
+            ForEach(results) { group in
                 VStack(alignment: .leading, spacing: Spacing.s) {
-                    if groups.count > 1 { SectionLabel(text: phrase) }
-                    if found.isEmpty && database.isLoaded {
-                        Text("Nothing found for “\(phrase)”. Try a simpler word.")
+                    if results.count > 1 { SectionLabel(text: group.phrase) }
+                    if group.foods.isEmpty && database.isLoaded && shownQuery == query {
+                        Text("Nothing found for “\(group.phrase)”. Try a simpler word.")
                             .font(Typo.callout).foregroundStyle(Palette.ink2)
                     }
-                    ForEach(found) { food in
+                    ForEach(group.foods) { food in
                         FoodRow(food: food) {
-                            UsageLog.shared.search(phrase)
+                            UsageLog.shared.search(group.phrase, picked: true)
                             onPick(food)
                         }
                     }
                 }
             }
         }
+        .task(id: TaskKey(query: query, loaded: database.isLoaded)) {
+            await refresh()
+        }
+    }
+
+    private struct TaskKey: Equatable { let query: String; let loaded: Bool }
+
+    struct PhraseResults: Identifiable, Sendable {
+        let id: Int
+        let phrase: String
+        let foods: [Food]
+    }
+
+    private func refresh() async {
+        guard database.isLoaded else { results = []; return }
+        let text = String(query.prefix(Self.maxLength))
+        // Debounce: a new keystroke cancels this task before the work starts.
+        if !shownQuery.isEmpty || !results.isEmpty {
+            try? await Task.sleep(for: .milliseconds(120))
+            if Task.isCancelled { return }
+        }
+        let index = database.searchIndex
+        let maxPhrases = Self.maxPhrases
+        let ranked = await Task.detached(priority: .userInitiated) { () -> [PhraseResults] in
+            let phrases = Array(SearchIndex.phrases(in: text).prefix(maxPhrases))
+            let groups = phrases.count > 1 ? phrases : [text]
+            let limit = groups.count > 1 ? 4 : 20
+            return groups.enumerated().map { PhraseResults(id: $0.offset, phrase: $0.element, foods: index.search($0.element, limit: limit)) }
+        }.value
+        guard !Task.isCancelled else { return }  // newest query wins
+        results = ranked
+        shownQuery = query
     }
 }
 

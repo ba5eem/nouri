@@ -16,7 +16,14 @@ enum SaturatedFatFix {
             values.saturatedFat = food.per100g.saturatedFat
             logged.per100g = values
         }
-        MealLog.save(context)
-        defaults.set(true, forKey: key)
+        // Marked done only once the repair is stored; a failed save is retried next launch (#22).
+        // Re-running is harmless: it sets the same catalog value again.
+        do {
+            if context.hasChanges { try context.save() }
+            defaults.set(true, forKey: key)
+        } catch {
+            context.rollback()
+            UsageLog.shared.error("Saturated fat repair not saved: \(error.localizedDescription)")
+        }
     }
 }

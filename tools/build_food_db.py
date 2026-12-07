@@ -58,11 +58,16 @@ for f in src:
             continue
         if d.lower() == "quantity not specified":
             d = "Typical serving"
-        key = (d.lower(), round(g, 1))
+        # One decimal is plenty for normal servings, but tiny ones (a saccharin tablet is 0.065 g)
+        # would round to 0 and log nothing, so keep three decimals below 0.1 g (#28).
+        grams = round(g, 1) if g >= 0.1 else round(g, 3)
+        if grams <= 0:
+            continue
+        key = (d.lower(), grams)
         if key in seen:
             continue
         seen.add(key)
-        portions.append([d, round(g, 1)])
+        portions.append([d, grams])
     def r(x, n=3):
         return round(float(x or 0), n)
     hit = fndds.get(str(f["fdc_id"]))
@@ -88,5 +93,10 @@ for f in src:
         "sf": r(sat, 2), "tf": r(total, 2), "as": r(m.get("sugar"), 2),
         "po": portions,
     })
+# Every serving must weigh something, or logging it adds nothing (#28).
+import math
+for food in out:
+    for label, grams in food.get("po", []):
+        assert isinstance(grams, (int, float)) and math.isfinite(grams) and grams > 0, (food["id"], label, grams)
 json.dump(out, open("Nouri/Resources/Data/foods.json", "w"), separators=(",", ":"), ensure_ascii=False)
 print(len(out), "foods;", estimated, "with estimated saturated fat")

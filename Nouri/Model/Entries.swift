@@ -6,8 +6,10 @@ import SwiftData
 @Model
 final class MealEntry {
     var id: UUID = UUID()
-    /// Start of the day this meal belongs to.
+    /// Start of the meal's day in the phone's current time zone. A cache of `dayKey`, re-anchored when the zone changes.
     var day: Date = Date()
+    /// The calendar date the meal belongs to, as yyyymmdd. Stays the same when travelling (#20). 0 = not migrated yet.
+    var dayKey: Int = 0
     var mealRaw: String = Meal.breakfast.rawValue
     var loggedAt: Date = Date()
     @Attribute(.externalStorage) var photo: Data? = nil
@@ -26,6 +28,7 @@ final class MealEntry {
 
     init(day: Date, meal: Meal, loggedAt: Date = .now, photo: Data? = nil) {
         self.day = Calendar.current.startOfDay(for: day)
+        self.dayKey = CivilDay.key(for: day)
         self.mealRaw = meal.rawValue
         self.loggedAt = loggedAt
         self.photo = photo
@@ -114,9 +117,25 @@ final class LoggedFood {
     var nutrients: Nutrients { per100g.scaled(grams / 100) }
 
     var portionDescription: String {
-        if isGrams { return "\(Int(quantity.rounded())) g" }
+        if isGrams { return "\(quantity.safeInt) g" }
         let q = Fractions.format(quantity)
         return quantity == 1 ? portionLabel : "\(q) × \(portionLabel)"
+    }
+}
+
+/// Calendar dates that don't depend on the time zone (#20).
+/// A meal belongs to the date it was logged for, wherever the phone is when you look at it later.
+enum CivilDay {
+    static func key(for date: Date, calendar: Calendar = .current) -> Int {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return (c.year ?? 2000) * 10_000 + (c.month ?? 1) * 100 + (c.day ?? 1)
+    }
+
+    /// Start of that calendar date in `calendar`'s time zone.
+    static func start(of key: Int, calendar: Calendar = .current) -> Date? {
+        guard key > 0 else { return nil }
+        let comps = DateComponents(year: key / 10_000, month: (key / 100) % 100, day: key % 100)
+        return calendar.date(from: comps).map { calendar.startOfDay(for: $0) }
     }
 }
 

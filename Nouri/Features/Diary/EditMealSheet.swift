@@ -17,6 +17,7 @@ struct EditMealSheet: View {
     @State private var editingFood: LoggedFood?
     @State private var tagging = false
     @State private var tagDrafts: [DraftFood] = []
+    @State private var pendingMove: Meal?
 
     enum CameraTarget: String, Identifiable { case meal, leftovers; var id: String { rawValue } }
 
@@ -47,10 +48,20 @@ struct EditMealSheet: View {
                 }
             }
             .keyboardDoneButton()
+            .saveProblemAlert(inSheet: true)
+            .confirmationDialog(moveTitle, isPresented: Binding(get: { pendingMove != nil }, set: { if !$0 { pendingMove = nil } }),
+                                titleVisibility: .visible) {
+                if let meal = pendingMove, let target = occupant(of: meal) {
+                    Button("Swap the two meals") { swap(with: target) }
+                    Button("Combine into \(meal.name.lowercased())") { combine(into: target) }
+                    Button("Cancel", role: .cancel) { pendingMove = nil }
+                }
+            } message: {
+                Text(moveMessage)
+            }
             .confirmationDialog("Remove this meal?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Remove", role: .destructive) {
-                    MealLog.delete(entry, context: context)
-                    dismiss()
+                    if MealLog.delete(entry, context: context) { dismiss() }
                 }
             } message: {
                 Text("Its foods and photos are removed too. This can’t be undone.")
@@ -71,7 +82,7 @@ struct EditMealSheet: View {
             .fullScreenCover(item: $cameraTarget) { target in
                 CameraPicker { image in
                     let data = image.mealPhotoData()
-                    if target == .meal { entry.photo = data } else { entry.leftoverPhoto = data }
+                    if target == .meal { replaceMealPhoto(with: data) } else { entry.leftoverPhoto = data }
                     MealLog.save(context)
                 }
                 .ignoresSafeArea()
@@ -88,7 +99,7 @@ struct EditMealSheet: View {
                 }
             }
             .onChange(of: photoItem) { _, item in
-                loadPhoto(item) { entry.photo = $0 }
+                loadPhoto(item) { replaceMealPhoto(with: $0) }
                 photoItem = nil
             }
             .onChange(of: leftoverItem) { _, item in
@@ -155,11 +166,11 @@ struct EditMealSheet: View {
                             .frame(width: 26, height: 26)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(food.name).font(Typo.headline).foregroundStyle(Palette.ink)
-                            Text(food.portionDescription + (food.eatenFraction < 1 ? " · ate \(Int((food.eatenFraction * 100).rounded()))%" : ""))
+                            Text(food.portionDescription + (food.eatenFraction < 1 ? " · ate \(((food.eatenFraction * 100)).safeInt)%" : ""))
                                 .font(Typo.callout).foregroundStyle(Palette.ink2)
                         }
                         Spacer(minLength: 0)
-                        Text("\(Int(food.grams.rounded())) g").font(Typo.caption.monospacedDigit()).foregroundStyle(Palette.ink2)
+                        Text("\(food.grams.safeInt) g").font(Typo.caption.monospacedDigit()).foregroundStyle(Palette.ink2)
                     }
                 }
                 .accessibilityHint("Change the portion, count or grams")
@@ -188,7 +199,7 @@ struct EditMealSheet: View {
                     Button { cameraTarget = .meal } label: { Label("Take a new photo", systemImage: "camera") }
                     PhotosPicker(selection: $photoItem, matching: .images) { Label("Choose from photos", systemImage: "photo") }
                 } label: { Label("Replace photo", systemImage: "arrow.triangle.2.circlepath.camera") }
-                Button("Remove photo", role: .destructive) { entry.photo = nil; MealLog.save(context) }
+                Button("Remove photo", role: .destructive) { replaceMealPhoto(with: nil); MealLog.save(context) }
             } else {
                 Button { cameraTarget = .meal } label: { Label("Take a photo", systemImage: "camera") }
                 PhotosPicker(selection: $photoItem, matching: .images) { Label("Choose from photos", systemImage: "photo") }
@@ -214,7 +225,7 @@ struct EditMealSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                LabeledContent("How much of the meal did you eat?", value: "\(Int((entry.eatenShare * 100).rounded()))%")
+                LabeledContent("How much of the meal did you eat?", value: "\(((entry.eatenShare * 100)).safeInt)%")
                     .font(Typo.callout)
                 Slider(value: Binding(get: { entry.eatenShare }, set: { value in
                     for food in entry.foods { food.eatenFraction = value }
@@ -239,7 +250,7 @@ struct EditMealSheet: View {
     private var nutritionSection: some View {
         let n = entry.nutrients
         return Section("Nutrition") {
-            row("Energy", "\(Int(n.calories.rounded())) kcal")
+            row("Energy", "\(n.calories.safeInt) kcal")
             ForEach(FoodGroup.plateGroups) { g in
                 row(g.name, "\(format(n.amount(for: g))) \(g.unit)", shape: g)
             }
@@ -295,31 +306,82 @@ struct EditMealSheet: View {
         }
     }
 
+    /// A new or removed meal photo: tags were positions on the old picture, so they're cleared. The foods stay (#38).
+    private func replaceMealPhoto(with data: Data?) {
+        if data != entry.photo { MealLog.clearTags(of: entry) }
+        entry.photo = data
+    }
+
+    private func occupant(of meal: Meal) -> MealEntry? {
+        let all = (try? context.fetch(FetchDescriptor<MealEntry>())) ?? []
+        return all.first { $0.meal == meal && $0.dayKey == entry.dayKey && $0 !== entry }
+    }
+
+    /// Moving to a slot that already has a meal asks first; nothing is dropped silently (#19).
     private func move(to meal: Meal) {
         guard meal != entry.meal else { return }
-        let all = (try? context.fetch(FetchDescriptor<MealEntry>())) ?? []
-        if let target = all.first(where: { $0.meal == meal && $0.day == entry.day && $0 !== entry }) {
-            for food in entry.foods { food.entry = target }
-            if target.photo == nil { target.photo = entry.photo }
-            if target.note.isEmpty { target.note = entry.note }
-            target.skipped = false
-            context.delete(entry)
-            MealLog.save(context)
-            dismiss()
-        } else {
-            entry.meal = meal
-            MealLog.save(context)
+        if occupant(of: meal) != nil {
+            pendingMove = meal
+            return
         }
-        Haptics.tick()
+        entry.meal = meal
+        if MealLog.save(context) { Haptics.tick() }
+    }
+
+    private var moveTitle: String {
+        "\(pendingMove?.name ?? "That meal") already has something logged"
+    }
+
+    private var moveMessage: String {
+        guard let meal = pendingMove, let target = occupant(of: meal) else { return "" }
+        var lost: [String] = []
+        if entry.photo != nil && target.photo != nil { lost.append("this meal’s photo (the \(meal.name.lowercased()) photo is kept)") }
+        if entry.leftoverPhoto != nil && target.leftoverPhoto != nil { lost.append("this meal’s leftovers photo") }
+        let base = "Swap moves each meal to the other’s slot and keeps everything. Combine puts the foods and notes together."
+        return lost.isEmpty ? base : base + " Combining would remove " + lost.joined(separator: " and ") + "."
+    }
+
+    private func swap(with target: MealEntry) {
+        let old = entry.meal
+        target.meal = old
+        entry.meal = pendingMove ?? entry.meal
+        pendingMove = nil
+        if MealLog.save(context) { Haptics.tick() }
+    }
+
+    private func combine(into target: MealEntry) {
+        pendingMove = nil
+        if entry.photo != nil {
+            if target.photo == nil {
+                MealLog.clearTags(of: target)
+                target.photo = entry.photo
+            } else {
+                MealLog.clearTags(of: entry)  // this photo goes, so its tags would point at the wrong picture
+            }
+        }
+        if target.leftoverPhoto == nil { target.leftoverPhoto = entry.leftoverPhoto }
+        let notes = [target.note, entry.note].filter { !$0.isEmpty }
+        target.note = notes.joined(separator: "\n")
+        target.itemCount += entry.itemCount
+        if target.method.isEmpty { target.method = entry.method }
+        let moving = entry.foods
+        for food in moving { food.entry = target }
+        target.skipped = false
+        target.loggedAt = max(target.loggedAt, entry.loggedAt)
+        context.delete(entry)
+        if MealLog.save(context) {
+            Haptics.tick()
+            dismiss()
+        }
     }
 
     private func finish() {
-        MealLog.save(context)
-        UsageLog.shared.record(.mealEdited, entry.meal.rawValue)
-        if entry.foods.isEmpty && entry.photo == nil && entry.note.isEmpty && !entry.skipped {
+        let meal = entry.meal.rawValue
+        if entry.foods.isEmpty && entry.photo == nil && entry.note.isEmpty && entry.leftoverPhoto == nil && !entry.skipped {
             context.delete(entry)
-            MealLog.save(context)
         }
+        guard MealLog.save(context) else { return }
+        UsageLog.shared.record(.mealEdited, meal)
         dismiss()
     }
 }
@@ -331,7 +393,7 @@ private struct LeftoverRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            LabeledContent(food.name.shortFoodName, value: "ate \(Int((food.eatenFraction * 100).rounded()))%")
+            LabeledContent(food.name.shortFoodName, value: "ate \(((food.eatenFraction * 100)).safeInt)%")
                 .font(Typo.callout)
             Slider(value: $food.eatenFraction, in: 0...1, step: 0.05) { Text(food.name) } onEditingChanged: { editing in
                 if !editing { onCommit() }

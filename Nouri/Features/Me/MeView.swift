@@ -12,8 +12,10 @@ struct MeView: View {
     @State private var confirmErase = false
     @State private var passwordEntry = ""
     @State private var wrongPassword = false
+    @State private var unlockWait: Date?
     @State private var showSetPassword = false
     @State private var confirmPhotoCleanup = false
+    @State private var eraseProblem = false
 
     var body: some View {
         @Bindable var store = store
@@ -55,6 +57,11 @@ struct MeView: View {
                 Text("This can’t be undone.")
             }
             .sheet(isPresented: $showSetPassword) { SetPasswordSheet() }
+            .alert("Some exported files couldn’t be removed", isPresented: $eraseProblem) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Your meals and profile were erased. Restarting your iPhone clears the remaining temporary files.")
+            }
             .confirmationDialog("Remove photos older than 28 days?", isPresented: $confirmPhotoCleanup, titleVisibility: .visible) {
                 Button("Remove old photos", role: .destructive) {
                     PhotoCleanup.run(retentionDays: 28, context: context)
@@ -132,15 +139,30 @@ struct MeView: View {
                 .submitLabel(.go)
                 .onSubmit(tryUnlock)
             Button("Unlock", action: tryUnlock).bold()
-            if wrongPassword {
+            if let wait = unlockWait, wait > .now {
+                Text("Too many tries. Try again after \(wait.formatted(date: .omitted, time: .shortened)).")
+                    .font(Typo.callout).foregroundStyle(Color(hex: 0xC66A00))
+            } else if wrongPassword {
                 Text("That password didn’t match.").font(Typo.callout).foregroundStyle(Color(hex: 0xC66A00))
             }
         }
     }
 
     private func tryUnlock() {
-        wrongPassword = !store.unlock(passwordEntry)
-        if !wrongPassword { passwordEntry = ""; Haptics.success() } else { Haptics.warning() }
+        switch store.attemptUnlock(passwordEntry) {
+        case .unlocked:
+            wrongPassword = false
+            unlockWait = nil
+            passwordEntry = ""
+            Haptics.success()
+        case .wrong:
+            wrongPassword = true
+            unlockWait = store.retryAfter
+            Haptics.warning()
+        case .waitUntil(let date):
+            unlockWait = date
+            Haptics.warning()
+        }
     }
 
     private func aboutSection(store: ProfileStore) -> some View {
@@ -149,31 +171,37 @@ struct MeView: View {
             Picker("Units", selection: $store.profile.units) {
                 ForEach(UnitSystem.allCases) { Text($0.label).tag($0) }
             }
-            Picker("Sex", selection: $store.profile.sex) {
+            Picker("Sex", selection: Binding(get: { store.profile.sex }, set: { newSex in
+                store.profile.sex = newSex
+                // Pregnancy and breastfeeding only apply to the female profile; don't leave a hidden value behind (#35).
+                if newSex != .female { store.profile.lifeStage = .none }
+            })) {
                 Text("Not set").tag(Sex?.none)
                 ForEach(Sex.allCases) { Text($0.label).tag(Sex?.some($0)) }
             }
             NumberField(title: "Age", value: Binding(
                 get: { store.profile.age.map(Double.init) },
-                set: { store.profile.age = $0.map { Int($0) } }
-            ), unit: "years", allowsDecimal: false)
+                set: { store.profile.age = $0.map { $0.safeInt } }
+            ), unit: "years", allowsDecimal: false, range: ProfileLimits.age)
 
             if store.profile.units == .metric {
-                NumberField(title: "Height", value: $store.profile.heightCm, unit: "cm", allowsDecimal: false)
-                NumberField(title: "Weight", value: $store.profile.weightKg, unit: "kg")
+                NumberField(title: "Height", value: $store.profile.heightCm, unit: "cm", allowsDecimal: false,
+                            range: ProfileLimits.heightCm)
+                NumberField(title: "Weight", value: $store.profile.weightKg, unit: "kg", range: ProfileLimits.weightKg)
             } else {
-                NumberField(title: "Height, feet", value: feetBinding, unit: "ft", allowsDecimal: false)
-                NumberField(title: "Height, inches", value: inchesBinding, unit: "in", allowsDecimal: false, prompt: "0")
+                NumberField(title: "Height, feet", value: feetBinding, unit: "ft", allowsDecimal: false, range: 1...8)
+                NumberField(title: "Height, inches", value: inchesBinding, unit: "in", allowsDecimal: false, prompt: "0",
+                            range: 0...11)
                 NumberField(title: "Weight", value: Binding(
                     get: { store.profile.weightKg.map { ($0 * 2.20462 * 10).rounded() / 10 } },
                     set: { store.profile.weightKg = $0.map { $0 / 2.20462 } }
-                ), unit: "lb")
+                ), unit: "lb", range: (ProfileLimits.weightKg.lowerBound * 2.20462).rounded()...(ProfileLimits.weightKg.upperBound * 2.20462).rounded())
             }
 
             Picker("Activity", selection: $store.profile.activity) {
                 ForEach(Activity.allCases) { Text($0.label).tag($0) }
             }
-            if store.profile.sex == .female {
+            if store.profile.sex == .female && (store.profile.age.map { (9...60).contains($0) } ?? true) {
                 Picker("Pregnant or breastfeeding", selection: $store.profile.lifeStage) {
                     ForEach(LifeStage.allCases) { Text($0.label).tag($0) }
                 }
@@ -254,7 +282,7 @@ struct MeView: View {
                 Text("Photos are kept until you choose otherwise. They’re made smaller when saved, and removing them never removes the meal.")
             }
             Section {
-                if store.lockHash == nil {
+                if !store.hasPassword {
                     Button { showSetPassword = true } label: { Label("Set a settings password", systemImage: "lock") }
                 } else {
                     Button { showSetPassword = true } label: { Label("Change password", systemImage: "lock.rotation") }
@@ -264,7 +292,7 @@ struct MeView: View {
             } header: {
                 Text("Settings lock")
             } footer: {
-                Text("With a password, your profile, settings and data need it to open.")
+                Text("Keeps others from changing your profile and settings or exporting from them on this phone. It doesn’t encrypt your diary, which Today and Diary still show; use your iPhone passcode for that.")
             }
         }
     }
@@ -283,6 +311,8 @@ struct MeView: View {
             } label: {
                 Label("Export everything (JSON)", systemImage: "curlybraces")
             }
+            Text("The JSON has every meal with its foods, notes, tags and photos, plus your profile. The usage log isn’t included.")
+                .font(Typo.caption).foregroundStyle(Palette.ink2)
             if let jsonURL {
                 ShareLink(item: jsonURL) { Label("Share JSON", systemImage: "square.and.arrow.up") }
             }
@@ -300,10 +330,15 @@ struct MeView: View {
 
     private func eraseAll() {
         for entry in entries { context.delete(entry) }
-        MealLog.save(context)
+        guard MealLog.save(context) else { return }
+        // Exported copies made in the app go too, along with their share buttons (#24).
+        pdfURL = nil
+        jsonURL = nil
+        let filesRemoved = ExportFiles.removeAll()
         UsageLog.shared.clear()
         store.reset()
-        ReminderScheduler.reschedule(for: store.profile)
+        ReminderScheduler.refresh(for: store.profile)
+        if !filesRemoved { eraseProblem = true }
     }
 }
 
@@ -313,6 +348,7 @@ struct SetPasswordSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var first = ""
     @State private var second = ""
+    @State private var saveFailed = false
 
     private var valid: Bool { first.count >= 4 && first == second }
 
@@ -323,7 +359,8 @@ struct SetPasswordSheet: View {
                     SecureField("New password", text: $first).textContentType(.newPassword)
                     SecureField("Repeat password", text: $second).textContentType(.newPassword)
                 } footer: {
-                    Text(first.count < 4 ? "At least 4 characters." : (first == second ? "Ready." : "The two don’t match yet."))
+                    Text(saveFailed ? "Couldn’t save the password. Please try again."
+                         : first.count < 4 ? "At least 4 characters." : (first == second ? "Ready." : "The two don’t match yet."))
                 }
             }
             .navigationTitle("Settings password")
@@ -331,7 +368,9 @@ struct SetPasswordSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { store.setPassword(first); dismiss() }.disabled(!valid).bold()
+                    Button("Save") {
+                        if store.setPassword(first) { dismiss() } else { saveFailed = true }
+                    }.disabled(!valid).bold()
                 }
             }
         }
@@ -341,11 +380,32 @@ struct SetPasswordSheet: View {
 
 struct RemindersView: View {
     @Environment(ProfileStore.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var permission: ReminderScheduler.Permission = .notAsked
+    @State private var failed: [Meal] = []
+
+    private var anyEnabled: Bool { Meal.allCases.contains { store.profile.reminder(for: $0).enabled } }
 
     var body: some View {
         Form {
+            if permission == .denied {
+                Section {
+                    Label("Notifications are off for Nouri", systemImage: "bell.slash")
+                        .font(Typo.headline)
+                    Text(anyEnabled ? "Your reminders are saved but won’t arrive until notifications are allowed."
+                                    : "Allow notifications in Settings to turn on reminders.")
+                        .font(Typo.callout).foregroundStyle(Palette.ink2)
+                    Button("Open Settings") { ReminderScheduler.openSettings() }
+                }
+            }
+            if !failed.isEmpty {
+                Section {
+                    Text("Couldn’t set the \(failed.map { $0.name.lowercased() }.joined(separator: ", ")) reminder. Try turning it off and on again.")
+                        .font(Typo.callout).foregroundStyle(Color(hex: 0xC66A00))
+                }
+            }
             ForEach(Meal.allCases) { meal in
-                ReminderRow(meal: meal)
+                ReminderRow(meal: meal, allowed: permission != .denied, onPermission: { permission = $0 })
             }
             Section {
             } footer: {
@@ -356,8 +416,20 @@ struct RemindersView: View {
         .background(Palette.canvas)
         .navigationTitle("Reminders")
         .keyboardDoneButton()
+        .task { await refresh() }
+        .onChange(of: scenePhase) { _, phase in
+            // Coming back from Settings, or after notifications were turned off there.
+            if phase == .active { Task { await refresh() } }
+        }
         .onChange(of: store.profile.reminders) { _, _ in
-            ReminderScheduler.reschedule(for: store.profile)
+            Task { failed = await ReminderScheduler.reschedule(for: store.profile) }
+        }
+    }
+
+    private func refresh() async {
+        permission = await ReminderScheduler.permission()
+        if permission == .allowed && anyEnabled {
+            failed = await ReminderScheduler.reschedule(for: store.profile)
         }
     }
 }
@@ -365,18 +437,29 @@ struct RemindersView: View {
 private struct ReminderRow: View {
     @Environment(ProfileStore.self) private var store
     let meal: Meal
+    var allowed: Bool
+    var onPermission: (ReminderScheduler.Permission) -> Void
 
     private var reminder: Reminder { store.profile.reminder(for: meal) }
 
     var body: some View {
         Section {
-            Toggle(isOn: Binding(get: { reminder.enabled }, set: { on in
-                update { $0.enabled = on }
-                if on { Task { _ = await ReminderScheduler.requestPermission() } }
+            Toggle(isOn: Binding(get: { reminder.enabled && allowed }, set: { on in
+                guard on else { update { $0.enabled = false }; return }
+                // Turn on only once notifications are allowed (#26).
+                Task { @MainActor in
+                    if await ReminderScheduler.requestPermission() {
+                        onPermission(.allowed)
+                        update { $0.enabled = true }
+                    } else {
+                        onPermission(.denied)
+                        Haptics.warning()
+                    }
+                }
             })) {
                 Label { Text(meal.name) } icon: { MealGlyph(meal: meal, size: 20) }
             }
-            if reminder.enabled {
+            if reminder.enabled && allowed {
                 DatePicker("Time", selection: Binding(get: {
                     Calendar.current.date(bySettingHour: reminder.hour, minute: reminder.minute, second: 0, of: .now) ?? .now
                 }, set: { date in

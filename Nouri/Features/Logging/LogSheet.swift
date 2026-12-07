@@ -13,7 +13,7 @@ struct LogSheet: View {
     @State var meal: Meal
     let day: Date
     var startWithCamera: Bool = false
-    var onLogged: ([LoggedFood], Meal) -> Void
+    var onLogged: (MealLog.Logged, Meal) -> Void
 
     @State private var query = ""
     @State private var note = ""
@@ -79,6 +79,7 @@ struct LogSheet: View {
                 }
             }
             .keyboardDoneButton()
+            .saveProblemAlert(inSheet: true)
             .interactiveDismissDisabled(hasWork)
             .confirmationDialog("Discard this \(meal.name.lowercased())?", isPresented: $confirmDiscard, titleVisibility: .visible) {
                 Button("Discard", role: .destructive) { dismiss() }
@@ -108,7 +109,7 @@ struct LogSheet: View {
             }
             .fullScreenCover(isPresented: $showCamera) {
                 CameraPicker { image in
-                    photo = image
+                    replacePhoto(with: image)
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(450))
                         tagging = true
@@ -132,7 +133,7 @@ struct LogSheet: View {
                 guard let item else { return }
                 Task { @MainActor in
                     if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
-                        photo = image
+                        replacePhoto(with: image)
                         tagging = true
                     }
                     photoItem = nil
@@ -366,29 +367,38 @@ struct LogSheet: View {
         return "search"
     }
 
+    /// A new picture: tags placed on the old one would point at the wrong things, so they're cleared (#38).
+    private func replacePhoto(with image: UIImage) {
+        if photo != nil {
+            for i in drafts.indices { drafts[i].tag = nil }
+        }
+        photo = image
+    }
+
+    // Each save closes the sheet only once it's stored; otherwise the basket stays and an alert explains (#18).
     private func save() {
         guard !drafts.isEmpty else { return }
-        let inserted = MealLog.log(drafts, meal: meal, day: day, photo: photo?.mealPhotoData(), note: note,
-                                   method: method, context: context)
+        guard let logged = MealLog.log(drafts, meal: meal, day: day, photo: photo?.mealPhotoData(), note: note,
+                                       method: method, context: context) else { return }
         dismiss()
-        onLogged(inserted, meal)
+        onLogged(logged, meal)
     }
 
     private func savePhotoOnly(note: String, count: Int) {
-        guard let data = photo?.mealPhotoData() else { return }
-        MealLog.logPhotoOnly(photo: data, note: note, itemCount: count, meal: meal, day: day, context: context)
+        guard let data = photo?.mealPhotoData(),
+              MealLog.logPhotoOnly(photo: data, note: note, itemCount: count, meal: meal, day: day, context: context) else { return }
         Haptics.success()
         dismiss()
     }
 
     private func relog(_ entry: MealEntry) {
-        let inserted = MealLog.repeatMeal(entry, as: meal, day: day, method: "recent", context: context)
+        guard let logged = MealLog.repeatMeal(entry, as: meal, day: day, method: "recent", context: context) else { return }
         dismiss()
-        onLogged(inserted, meal)
+        onLogged(logged, meal)
     }
 
     private func skip() {
-        MealLog.skip(meal, day: day, context: context)
+        guard MealLog.skip(meal, day: day, context: context) else { return }
         Haptics.tick()
         dismiss()
     }

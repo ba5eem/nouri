@@ -52,10 +52,10 @@ Status key:
 
 | # | Requirement | In Nouri | Status |
 |---|---|---|---|
-| 20 | Profile: sex, age, height, weight (metric or US) and activity. | Me → About you. Typed number fields (ft + in or cm; lb or kg). | ✅ |
-| 21 | Life stage: pregnant (trimester), breastfeeding (first/second 6 months), neither. | Me → About you. | ✅ |
+| 20 | Profile: sex, age, height, weight (metric or US) and activity. | Me → About you. Typed number fields (ft + in or cm; lb or kg) that accept only finite values in a sensible range. | ✅ |
+| 21 | Life stage: pregnant (trimester), breastfeeding (first/second 6 months), neither. | Me → About you. Shown and counted only for a female profile aged 9–60; switching sex clears it. | ✅ |
 | 22 | Diet plan: USDA MyPlate or Mediterranean. | Me → Plan. | ✅ |
-| 23 | Targets calculated from the profile (DRI EER, USDA tables). Calorie target shown, not editable. | `MyPlateCalculator` is a line-for-line port and is unit-tested. The target is pinned at the top of Me (with the five daily amounts), updates live as the profile changes, and has no edit control. Also shown in Insights. | ✅ |
+| 23 | Targets calculated from the profile (DRI EER, USDA tables). Calorie target shown, not editable. | `MyPlateCalculator` ports the original's branches and tables, with the IOM DRI (2005) EER equations corrected so the activity coefficient multiplies only the weight and height terms, and boys use the boys' equation (the original applied it to the whole sum). Golden values are unit-tested. The target is pinned at the top of Me (with the five daily amounts), updates live as the profile changes, and has no edit control. Also shown in Insights. | ✅ |
 | 24 | Incomplete profile: default targets plus a banner asking to finish the profile. | `ProfileBanner` on Today and Insights. Tapping it opens Me. | ✅ |
 | 25 | Weight goal (lose/gain) supported by the calculation. | Supported and settable in Me → Plan. | ✅ |
 
@@ -65,13 +65,13 @@ Status key:
 |---|---|---|---|
 | 26 | Meal history: every logged day, newest first. | Diary → History. | ✅ |
 | 27 | Trend chart: a line chart of history. Not in the PDF export. | Insights → Trend (Swift Charts). Left out of the PDF, as in the original. | ✅ |
-| 28 | PDF export: the full meal history as a table. | Me → Your data → "Export PDF" (`PDFExport`). There's also a JSON export. | ✅ |
+| 28 | PDF export: the full meal history as a table. | Me → Your data → "Export PDF" (`PDFExport`). Rows taller than a page continue on the next page. There's also a complete, versioned JSON export (docs/DATA-EXPORT.md). Exported files are removed on erase. | ✅ |
 
 ## Reminders
 
 | # | Requirement | In Nouri | Status |
 |---|---|---|---|
-| 29 | Meal reminders for all six slots: separate switches and times, with editable messages. | Me → Meal reminders. Each meal has a switch, a time and a message. The defaults are the original messages. Unlike the PWA, native notifications also fire when the app is closed. Like the original, they don't check whether you've already logged. | ✅ |
+| 29 | Meal reminders for all six slots: separate switches and times, with editable messages. | Me → Meal reminders. Each meal has a switch, a time and a message. The defaults are the original messages. Unlike the PWA, native notifications also fire when the app is closed. Like the original, they don't check whether you've already logged. A reminder shows as on only when notifications are allowed; if they're off, Reminders explains and links to Settings. | ✅ |
 
 ## Learning
 
@@ -84,11 +84,11 @@ Status key:
 
 | # | Requirement | In Nouri | Status |
 |---|---|---|---|
-| 32 | Settings password. | Me → Settings lock: set a password. The profile, plan, screens, data and usage log then stay locked until it's entered. The password is stored as a SHA-256 hash. | ✅ |
+| 32 | Settings password. | Me → Settings lock: set a password. The profile, plan, screens, data and usage log then stay locked until it's entered. The verifier is PBKDF2-SHA256 with a random salt, kept in the Keychain (this device only), with growing waits after 5 wrong tries. It gates settings; it doesn't encrypt the diary. | ✅ |
 | 33 | Hide screens: Portion Summary and Videos can be hidden. | Built (Me → Screens: "Show Insights" and "Show Learn") but hidden for now behind `FeatureFlags.screenToggles = false`. Flip the flag to bring it back. | ✅ |
 | 34 | Install prompt for the home screen. | Nouri is a native app installed from the App Store or TestFlight, so there's nothing to prompt. | ➖ |
 | 35 | Photo clean-up: photos shrunk, deleted from the device after 28 days. | Photos are resized to 1024 px JPEG when saved. Photos are kept by default. Me → Photos shows how many there are and their size, offers "Remove photos after 28 days" (runs `PhotoCleanup` at launch), and a button to remove photos older than 28 days now. | ✅ |
-| 36 | On-device usage log dashboard: sessions, clicks, searches, errors, logging methods, most-logged meal, daily logging trend. | `UsageLog` (SwiftData `UsageEvent`, on device only). Me → Usage log shows a dashboard with all seven measures and a trend chart. | ✅ |
+| 36 | On-device usage log dashboard: sessions, clicks, searches, errors, logging methods, most-logged meal, daily logging trend. | `UsageLog` (SwiftData `UsageEvent`, on device only, kept 180 days). Searches are counted, never stored as text. Me → Usage log shows a dashboard with all seven measures and a trend chart. | ✅ |
 
 ## Product rules that sit alongside these
 

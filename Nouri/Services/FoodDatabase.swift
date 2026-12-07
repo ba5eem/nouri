@@ -19,8 +19,13 @@ final class FoodDatabase {
         apply(foods)
     }
 
+    private var loading = false
+
     func load() async {
-        guard !isLoaded else { return }
+        guard !isLoaded, !loading else { return }
+        loading = true
+        loadError = nil
+        defer { loading = false }
         do {
             let loaded = try await Task.detached(priority: .userInitiated) { () throws -> [Food] in
                 guard let url = Bundle.main.url(forResource: "foods", withExtension: "json") else {
@@ -29,7 +34,9 @@ final class FoodDatabase {
                 let data = try Data(contentsOf: url)
                 return try JSONDecoder().decode([Food].self, from: data)
             }.value
+            guard !loaded.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
             apply(loaded)
+            loadError = nil
         } catch {
             loadError = "The food list couldn't be opened."
             UsageLog.shared.error("Food list failed to load: \(error.localizedDescription)")
@@ -46,6 +53,9 @@ final class FoodDatabase {
     func search(_ query: String, limit: Int = 20) -> [Food] {
         index.search(query, limit: limit)
     }
+
+    /// The index as a value, to rank results off the main thread (#34).
+    var searchIndex: SearchIndex { index }
 
     func food(id: Int) -> Food? { byID[id] }
 }

@@ -101,7 +101,7 @@ struct DiaryView: View {
         let thatWeek = calendar.dateInterval(of: .weekOfYear, for: day)?.start ?? day
         let days = calendar.dateComponents([.day], from: thisWeek, to: thatWeek).day ?? 0
         withAnimation(Motion.snappy) {
-            weekOffset = Int((Double(days) / 7).rounded())
+            weekOffset = ((Double(days) / 7)).safeInt
             selectedDay = day
             mode = .week
         }

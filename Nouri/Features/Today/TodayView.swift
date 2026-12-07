@@ -11,7 +11,7 @@ struct TodayView: View {
     var onAdd: (Meal) -> Void
     var onCamera: (Meal) -> Void
     var onEdit: (MealEntry) -> Void
-    var onRepeated: ([LoggedFood], Meal) -> Void
+    var onRepeated: (MealLog.Logged, Meal) -> Void
     var onOpenProfile: () -> Void
 
     @State private var now = Date.now
@@ -158,8 +158,9 @@ struct TodayView: View {
                     HStack(spacing: Spacing.s) {
                         ForEach(list) { usual in
                             Button {
-                                let inserted = MealLog.repeatMeal(usual, as: currentMeal, day: today, method: "usual", context: context)
-                                onRepeated(inserted, currentMeal)
+                                if let logged = MealLog.repeatMeal(usual, as: currentMeal, day: today, method: "usual", context: context) {
+                                    onRepeated(logged, currentMeal)
+                                }
                             } label: {
                                 HStack(spacing: 8) {
                                     HStack(spacing: -6) {
@@ -219,8 +220,9 @@ struct TodayView: View {
                 Menu {
                     ForEach(recents) { recent in
                         Button {
-                            let inserted = MealLog.repeatMeal(recent, as: currentMeal, day: today, method: "recent", context: context)
-                            onRepeated(inserted, currentMeal)
+                            if let logged = MealLog.repeatMeal(recent, as: currentMeal, day: today, method: "recent", context: context) {
+                                onRepeated(logged, currentMeal)
+                            }
                         } label: {
                             Text("\(recent.summary) · \(recent.meal.shortName)")
                         }

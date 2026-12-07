@@ -23,6 +23,7 @@ struct RootView: View {
         let id = UUID()
         var meal: Meal
         var foods: [LoggedFood]
+        var undo: MealLog.UndoRecord
     }
 
     private var tabs: [NouriTab] {
@@ -39,7 +40,7 @@ struct RootView: View {
                               onAdd: { logRequest = LogRequest(meal: $0, day: .now, camera: false) },
                               onCamera: { logRequest = LogRequest(meal: $0, day: .now, camera: true) },
                               onEdit: { editing = $0 },
-                              onRepeated: { foods, meal in celebrate(foods, meal) },
+                              onRepeated: { logged, meal in celebrate(logged, meal) },
                               onOpenProfile: { tab = .me })
                 case .diary:
                     DiaryView(onAdd: { meal, day in logRequest = LogRequest(meal: meal, day: day, camera: false) },
@@ -59,7 +60,7 @@ struct RootView: View {
                 CelebrationView(meal: celebration.meal, foods: celebration.foods,
                                 pipEnabled: profileStore.profile.pipEnabled,
                                 onUndo: {
-                                    MealLog.remove(celebration.foods, context: context)
+                                    guard MealLog.undo(celebration.undo, context: context) else { return }
                                     withAnimation(Motion.gentle) { self.celebration = nil }
                                 },
                                 onDone: {
@@ -72,9 +73,9 @@ struct RootView: View {
             }
         }
         .sheet(item: $logRequest) { request in
-            LogSheet(meal: request.meal, day: request.day, startWithCamera: request.camera) { foods, meal in
+            LogSheet(meal: request.meal, day: request.day, startWithCamera: request.camera) { logged, meal in
                 if Calendar.current.isDateInToday(request.day) { currentMeal = meal }
-                celebrate(foods, meal)
+                celebrate(logged, meal)
             }
         }
         .sheet(item: $editing) { entry in
@@ -86,6 +87,7 @@ struct RootView: View {
             }
         }
         .fullScreenCover(isPresented: $showTutorial) { TutorialView() }
+        .saveProblemAlert()
         .onAppear {
             if !profileStore.hasSeenTutorial { showTutorial = true }
         }
@@ -94,9 +96,9 @@ struct RootView: View {
         }
     }
 
-    private func celebrate(_ foods: [LoggedFood], _ meal: Meal) {
-        guard !foods.isEmpty else { return }
-        withAnimation(Motion.gentle) { celebration = Celebration(meal: meal, foods: foods) }
+    private func celebrate(_ logged: MealLog.Logged, _ meal: Meal) {
+        guard !logged.foods.isEmpty else { return }
+        withAnimation(Motion.gentle) { celebration = Celebration(meal: meal, foods: logged.foods, undo: logged.undo) }
     }
 }
 
