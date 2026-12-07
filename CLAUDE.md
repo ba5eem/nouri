@@ -8,3 +8,10 @@
   - No `#Predicate`.
   - Filter queries in memory.
 - Don't commit or push without the owner's approval.
+
+## Feedback workflow
+
+When the owner lists feedback or requests:
+
+1. Open one GitHub issue per item on `ba5eem/nouri`, with labels (`bug`, `enhancement`, `settings`, `pip`, `today`, …).
+2. Resolve it, commit with `Fixes #N`, push, comment on the issue with what changed, and close it.

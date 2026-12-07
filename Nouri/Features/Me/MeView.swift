@@ -19,8 +19,6 @@ struct MeView: View {
         @Bindable var store = store
         NavigationStack {
             Form {
-                summarySection
-
                 if store.isLocked {
                     lockedSection
                 } else {
@@ -49,6 +47,7 @@ struct MeView: View {
             .background(Palette.canvas)
             .navigationTitle("Me")
             .keyboardDoneButton()
+            .safeAreaInset(edge: .top, spacing: 0) { summaryBar }
             .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 90) }
             .confirmationDialog("Erase all meals and your profile?", isPresented: $confirmErase, titleVisibility: .visible) {
                 Button("Erase everything", role: .destructive) { eraseAll() }
@@ -68,22 +67,61 @@ struct MeView: View {
 
     // MARK: Sections
 
-    private var summarySection: some View {
-        Section {
+    /// Pinned above the form so the daily target stays in view and visibly updates as settings change (#36).
+    private var summaryBar: some View {
+        let targets = store.targets
+        return VStack(alignment: .leading, spacing: Spacing.s) {
             HStack(spacing: Spacing.m) {
-                PipCompanion(size: 60)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("About \(store.targets.calories) kcal a day")
-                        .font(Typo.headline).foregroundStyle(Palette.ink)
-                    Text(store.targets.isPersonal
-                         ? "\(store.profile.plan.label) plan, worked out from your details."
-                         : "General amounts. Add your details for amounts that fit you.")
-                        .font(Typo.callout).foregroundStyle(Palette.ink2)
+                PipCompanion(size: 44)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("About")
+                            .font(Typo.callout).foregroundStyle(Palette.ink2)
+                        Text(targets.calories.formatted())
+                            .font(Typo.number).foregroundStyle(Palette.ink)
+                            .contentTransition(.numericText(value: Double(targets.calories)))
+                        Text("kcal a day")
+                            .font(Typo.callout).foregroundStyle(Palette.ink2)
+                    }
+                    Text(targets.isPersonal
+                         ? "\(store.profile.plan.label) plan, from your details"
+                         : "General amounts. Add your details below.")
+                        .font(Typo.caption).foregroundStyle(Palette.ink2)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 6) {
+                ForEach(FoodGroup.plateGroups) { group in
+                    let amount = targets.amount(for: group)
+                    VStack(spacing: 0) {
+                        Text(Self.amountText(amount))
+                            .font(Typo.headline.monospacedDigit()).foregroundStyle(group.swatch.ink)
+                            .contentTransition(.numericText(value: amount))
+                        Text(group == .vegetables ? "Veg" : group.name)
+                            .font(Typo.caption).foregroundStyle(group.swatch.ink.opacity(0.8))
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(group.swatch.light.opacity(0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(group.name): \(Self.amountText(amount)) \(group.unit)")
                 }
             }
-        } footer: {
-            Text("Your daily target is calculated from your profile and can’t be set by hand.")
         }
+        .padding(Spacing.m)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Spacing.corner, style: .continuous))
+        .shadow(color: .black.opacity(0.06), radius: 10, y: 4)
+        .padding(.horizontal, Spacing.screen)
+        .padding(.bottom, Spacing.s)
+        .background(Palette.canvas.opacity(0.92))
+        .animation(Motion.snappy, value: targets)
+        .accessibilityElement(children: .contain)
+    }
+
+    private static func amountText(_ value: Double) -> String {
+        value.rounded() == value ? String(Int(value)) : String(format: "%.1f", value)
     }
 
     private var lockedSection: some View {
