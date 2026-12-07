@@ -14,3 +14,26 @@ Every meal is a shape. Every day is a still life. Logging a food drops its MyPla
 - [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md): the research behind it, with sources and license notes
 - [docs/mockups/png](docs/mockups/png): approved mockups
 - [docs/reference/portionsummary-pwa](docs/reference/portionsummary-pwa): screenshots of the original PWA, for feature parity
+
+## Build
+
+1. Open `Nouri.xcodeproj` in Xcode 16 or later.
+2. Select the **Nouri** target → Signing & Capabilities → choose your team (change the bundle ID `app.nouri.Nouri` if it's taken).
+3. Run on an iPhone or simulator with iOS 17+. `⌘U` runs the unit tests (MyPlate calculator, search, plate layout).
+
+## Layout
+
+| Folder | What's inside |
+|---|---|
+| `Nouri/Model` | Foods, meals, SwiftData entries, the MyPlate calculator (ported from the PWA), search, plate layout |
+| `Nouri/Design` | Theme, the shape grammar, Pip, the plate, hills, controls, haptics |
+| `Nouri/Features` | Today, Logging, Diary, Insights, Me |
+| `Nouri/Services` | Food database loader, profile store, meal writes, reminders, export, camera |
+| `Nouri/Resources` | `foods.json` (USDA FNDDS, 6,754 foods), Bricolage Grotesque (SIL OFL), asset catalog |
+| `tools/build_food_db.py` | Rebuilds `foods.json` from the Portion Size food data |
+
+## Data sources
+
+- Food and portion data: USDA Food and Nutrient Database for Dietary Studies (FNDDS), public domain.
+- Daily amounts: Dietary Guidelines for Americans 2020–2025, Appendix 3 (Tables A3-2 and A3-5); energy from the Dietary Reference Intakes EER equations.
+- The source data's `fat` field is shown as saturated fat, matching the original app. It may actually be total fat; check before relying on it.
