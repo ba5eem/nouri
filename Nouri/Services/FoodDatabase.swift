@@ -11,6 +11,7 @@ final class FoodDatabase {
     private var index = SearchIndex(foods: [])
     private let scores = SearchScores.bundled()
     private var byID: [Int: Food] = [:]
+    private var isLoading = false
 
     init() {}
 
@@ -19,13 +20,15 @@ final class FoodDatabase {
         apply(foods)
     }
 
-    func load() async {
-        guard !isLoaded else { return }
+    func load(from url: URL? = Bundle.main.url(forResource: "foods", withExtension: "json")) async {
+        guard !isLoaded, !isLoading else { return }
+        isLoading = true
+        loadError = nil
+        defer { isLoading = false }
+
         do {
             let loaded = try await Task.detached(priority: .userInitiated) { () throws -> [Food] in
-                guard let url = Bundle.main.url(forResource: "foods", withExtension: "json") else {
-                    throw CocoaError(.fileNoSuchFile)
-                }
+                guard let url else { throw CocoaError(.fileNoSuchFile) }
                 let data = try Data(contentsOf: url)
                 return try JSONDecoder().decode([Food].self, from: data)
             }.value

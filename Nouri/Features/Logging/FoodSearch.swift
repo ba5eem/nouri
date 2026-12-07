@@ -11,24 +11,33 @@ struct FoodSearchResults: View {
         let phrases = SearchIndex.phrases(in: query)
         let groups = phrases.count > 1 ? phrases : [query]
         VStack(alignment: .leading, spacing: Spacing.l) {
-            if !database.isLoaded {
-                ProgressView("Opening the pantry…").frame(maxWidth: .infinity)
-            }
-            ForEach(groups, id: \.self) { phrase in
-                let found = database.search(phrase, limit: groups.count > 1 ? 4 : 20)
-                VStack(alignment: .leading, spacing: Spacing.s) {
-                    if groups.count > 1 { SectionLabel(text: phrase) }
-                    if found.isEmpty && database.isLoaded {
-                        Text("Nothing found for “\(phrase)”. Try a simpler word.")
-                            .font(Typo.callout).foregroundStyle(Palette.ink2)
-                    }
-                    ForEach(found) { food in
-                        FoodRow(food: food) {
-                            UsageLog.shared.search(phrase)
-                            onPick(food)
+            if let error = database.loadError {
+                Text(error)
+                    .font(Typo.callout)
+                    .foregroundStyle(Palette.ink2)
+                Button("Try again") {
+                    Task { await database.load() }
+                }
+                .buttonStyle(PressDownStyle())
+            } else if database.isLoaded {
+                ForEach(groups, id: \.self) { phrase in
+                    let found = database.search(phrase, limit: groups.count > 1 ? 4 : 20)
+                    VStack(alignment: .leading, spacing: Spacing.s) {
+                        if groups.count > 1 { SectionLabel(text: phrase) }
+                        if found.isEmpty {
+                            Text("Nothing found for “\(phrase)”. Try a simpler word.")
+                                .font(Typo.callout).foregroundStyle(Palette.ink2)
+                        }
+                        ForEach(found) { food in
+                            FoodRow(food: food) {
+                                UsageLog.shared.search(phrase)
+                                onPick(food)
+                            }
                         }
                     }
                 }
+            } else {
+                ProgressView("Opening the pantry…").frame(maxWidth: .infinity)
             }
         }
     }
