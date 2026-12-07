@@ -100,6 +100,14 @@ final class PlateLayoutTests: XCTestCase {
         XCTAssertEqual(PlateLayout.layout(items, seed: 20261207), PlateLayout.layout(items, seed: 20261207))
     }
 
+    func testSeedAtYearBoundary() throws {
+        let calendar = Calendar.current
+        let december = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 31)))
+        let january = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 1, day: 1)))
+        XCTAssertEqual(PlateLayout.seed(for: december), 20261231)
+        XCTAssertEqual(PlateLayout.seed(for: january), 20270101)
+    }
+
     func testEverythingStaysOnThePlate() {
         let placements = PlateLayout.layout(items, seed: 42)
         XCTAssertFalse(placements.isEmpty)
