@@ -98,8 +98,36 @@ final class MyPlateCalculatorTests: XCTestCase {
         XCTAssertEqual(MyPlateCalculator.targets(for: profile(.female, age: 30, cm: .nan, kg: 60)), .fallback)
     }
 
+    func testLifeStageAdjustmentsApplyOnlyWhenEligible() {
+        var p = profile(.female, age: 30, cm: 165, kg: 60)
+        p.lifeStage = .pregnant
+        p.trimester = .third
+        p.sex = .male
+        let expected = MyPlateCalculator.targets(for: profile(.male, age: 30, cm: 165, kg: 60))
+        XCTAssertEqual(MyPlateCalculator.targets(for: p), expected)
+        p.lifeStage = .breastfeeding
+        XCTAssertEqual(MyPlateCalculator.targets(for: p), expected)
+    }
+
+    func testReferenceValuesAtAgeBoundaries() {
+        // Independently computed from the IOM DRI (2005) EER equations.
+        let fixtures: [(Sex, Int, Double, Double, Activity, Int)] = [
+            (.female, 3, 96, 15, .between30And60, 1277),
+            (.female, 8, 126, 25, .moreThan60, 2135),
+            (.female, 9, 133, 29, .between30And60, 1660),
+            (.male, 18, 175, 68, .moreThan60, 3821),   // 88.5 − 61.9·18 + 1.42·(26.7·68 + 903·1.75) + 25
+            (.male, 19, 175, 68, .moreThan60, 3480)    // 662 − 9.53·19 + 1.48·(15.91·68 + 539.6·1.75)
+        ]
+        for (sex, age, cm, kg, activity, calories) in fixtures {
+            let settings = profile(sex, age: age, cm: cm, kg: kg, activity: activity)
+            XCTAssertEqual(MyPlateCalculator.targets(for: settings).calories, calories, "Age \(age)")
+        }
+    }
+
     func testChildDairy() {
+        // 88.5 − 61.9·6 + 1.13·(26.7·21 + 903·1.15) + 20 = 1544.1
         let t = MyPlateCalculator.targets(for: profile(.male, age: 6, cm: 115, kg: 21))
         XCTAssertEqual(t.dairy, 2.5)
+        XCTAssertEqual(t.calories, 1544)
     }
 }

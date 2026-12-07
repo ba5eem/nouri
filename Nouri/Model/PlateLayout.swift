@@ -89,6 +89,8 @@ enum PlateLayout {
     /// Stable seed for a calendar day.
     static func seed(for day: Date) -> UInt64 {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: day)
-        return UInt64((c.year ?? 0) * 10_000 + (c.month ?? 0) * 100 + (c.day ?? 0))
+        let year: Int = (c.year ?? 0) * 10_000
+        let month: Int = (c.month ?? 0) * 100
+        return UInt64(year + month + (c.day ?? 0))
     }
 }
