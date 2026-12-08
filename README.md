@@ -8,6 +8,25 @@ Every meal is a shape. Every day is a still life. Logging a food drops its MyPla
 - Fully offline: all data stays on the phone (SwiftData), and the USDA FNDDS food database is bundled
 - Rebuild of the Portion Size PWA with a new visual identity
 
+<p align="center">
+  <img src="docs/mockups/png/S1-Today-New.png" width="200" alt="Today, first meal of the day: an empty plate with Pip">
+  <img src="docs/mockups/png/S2-Today-Returning.png" width="200" alt="Today, returning: food-group shapes on the plate">
+  <img src="docs/mockups/png/S5-Celebrate.png" width="200" alt="Celebration after logging a meal">
+</p>
+
+![Nouri visual identity: food-group shapes, meal glyphs, Pip and the palette](docs/mockups/png/S0-Identity.png)
+
+<details>
+<summary>More screens</summary>
+
+| Log: search | Log: portion | Diary | Insights |
+|---|---|---|---|
+| <img src="docs/mockups/png/S3-Log-Search.png" width="180" alt="Searching for a food"> | <img src="docs/mockups/png/S4-Log-Portion.png" width="180" alt="Choosing a portion"> | <img src="docs/mockups/png/S6-Diary.png" width="180" alt="Diary week view"> | <img src="docs/mockups/png/S7-Insights.png" width="180" alt="Insights"> |
+
+These are the design mockups the app was built from (`docs/mockups/src` generates them). The app follows them closely; details have moved on since, such as Learn living in Me.
+
+</details>
+
 ## Design
 
 - [docs/DESIGN.md](docs/DESIGN.md): the visual identity (shapes, color, type, motion, screens)
@@ -29,14 +48,22 @@ Every meal is a shape. Every day is a still life. Logging a food drops its MyPla
 | `Nouri/Design` | Theme, the shape grammar, Pip, the plate, hills, controls, haptics |
 | `Nouri/Features` | Today, Logging, Diary, Insights, Me |
 | `Nouri/Services` | Food database loader, profile store, meal writes, reminders, export, camera |
-| `Nouri/Resources` | `foods.json` (USDA FNDDS, 6,754 foods), Bricolage Grotesque (SIL OFL), asset catalog |
-| `tools/build_food_db.py` | Rebuilds `foods.json` from the Portion Size food data |
+| `Nouri/Resources` | `foods.json` (USDA FNDDS, 6,752 foods), Bricolage Grotesque (SIL OFL), asset catalog, privacy manifest |
+| `data/food-data-v3.json` | Source food data set, version 3 |
+| `tools/build_food_db.py` | Rebuilds `foods.json` from `data/food-data-v3.json` |
 
 ## Data sources
 
 - Food and portion data: USDA Food and Nutrient Database for Dietary Studies (FNDDS), public domain.
 - Daily amounts: Dietary Guidelines for Americans 2020–2025, Appendix 3 (Tables A3-2 and A3-5); energy from the Dietary Reference Intakes EER equations.
-- The original data's `fat` field is USDA FPED *solid fats*, not saturated fat. Nouri uses real saturated fat from USDA FNDDS (`tools/fndds_satfat.py`), matched by food code; 103 regional foods without an FNDDS match are estimated from solid fats. Added sugar is FPED added sugars.
+- Food data set **version 3** (`data/food-data-v3.json`): the Portion Size export with nutrition re-checked against the USDA source files. Food-group amounts and added sugars come from USDA FPED; saturated fat from USDA FNDDS (2017–2018), matched by food ID and code.
+  - The original export's `fat` field was FPED *solid fats*, not saturated fat; v3 keeps it only as an unverified legacy value.
+  - 102 regional foods with no FNDDS code (96xxxxxx) have no saturated fat in the source; Nouri estimates it from the legacy solid-fat value × the median ratio for the food's category.
+  - Two foods with no verified nutrition are left out: dragon fruit and cooked tree fern.
+
+## Stored data
+
+Meals are stored with SwiftData under a versioned schema with a migration plan. See [docs/SCHEMA.md](docs/SCHEMA.md) before changing any `@Model`. The JSON export format is in [docs/DATA-EXPORT.md](docs/DATA-EXPORT.md).
 
 ## Requirements
 

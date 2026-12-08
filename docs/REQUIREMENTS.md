@@ -25,7 +25,7 @@ Status key:
 
 | # | Requirement | In Nouri | Status |
 |---|---|---|---|
-| 8 | Built-in food list: 6,754 USDA foods with synonyms, categories, food types and nutrition per 100 g. | `Resources/Data/foods.json` (built by `tools/build_food_db.py`). It has every synonym, the simplified name, the category and food type. | ✅ |
+| 8 | Built-in food list: 6,754 USDA foods with synonyms, categories, food types and nutrition per 100 g. | `Resources/Data/foods.json`, built by `tools/build_food_db.py` from food data set v3 (`data/food-data-v3.json`). It has every synonym, the simplified name, the category and food type. 6,752 foods: the 2 with no verified nutrition in v3 (dragon fruit, cooked tree fern) are left out rather than shown with wrong values. | ✅ |
 | 9 | Fuzzy search: catches typos and synonyms, with tuned ranking (config/search-scores.json). | `SearchIndex` ports the original scoring: base scores, common-food category boosts and penalties, derivative, problem-phrase, meatless and beverage penalties. The weights are read from the bundled `search-scores.json`. Typos fall back to edit-distance matching. | ✅ |
 | 10 | Amounts: by standard portion times how many, or by typing grams directly. | `PortionView`: portion chips and a half-step count, or a "Grams" field. | ✅ |
 | 11 | Food grouping: beverages, meat proteins and meatless foods recognized by keyword. | `FoodKeywords`: the original `BEVERAGE_KEYWORDS`, `MEAT_PROTEIN_KEYWORDS` and `MEATLESS_KEYWORDS`. Gives `Food.kind`, which is used in ranking and labels. | ✅ |

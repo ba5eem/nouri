@@ -66,7 +66,7 @@ final class DataStore {
     func open() {
         guard container == nil else { return }
         do {
-            let opened = try ModelContainer(for: MealEntry.self, LoggedFood.self, UsageEvent.self)
+            let opened = try NouriStore.makeContainer()
             container = opened
             failure = nil
             UsageLog.shared.configure(opened)

@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""Builds Nouri/Resources/Data/foods.json from the Portion Size USDA FNDDS export.
+"""Builds Nouri/Resources/Data/foods.json from the food data set (version 3).
 
-Usage: python3 tools/build_food_db.py path/to/portionsummary/data/food-data.json
+Usage: python3 tools/build_food_db.py [data/food-data-v3.json]
 
-Keeps only what the app uses and shortens keys. Nutrient values stay per 100 g:
+Version 3 is the Portion Size USDA FNDDS export with nutrition re-checked against the USDA source
+files: each food has `nutrition_per_100g` (FPED food-group equivalents, added sugars, and FNDDS
+saturated fat, total fat, protein, carbohydrate, fibre, sugars) and a `source` record of how it matched.
+
+Keeps only what the app uses and shortens keys. Values stay per 100 g:
 cal = kcal, fr/veg/dai = cup-equivalents, gr/pro = ounce-equivalents,
-sf = saturated fat g, from USDA FNDDS (tools/fndds_satfat.json, built by tools/fndds_satfat.py).
-     The source's "fat" field is FPED *solid fats*, not saturated fat (olive oil = 0, butter = 81 g).
-     For the ~100 regional foods not in FNDDS (codes 96xxxxxx), saturated fat is estimated as
-     solid fats x the median saturated/solid ratio of matched foods in the same category.
-as = added sugar g (the source's "sugar" field: FPED added sugars, 4.2 g per teaspoon).
+sf = saturated fat g (FNDDS). For the ~100 regional foods with no FNDDS code (96xxxxxx), the data set
+     has no saturated fat; it is estimated as the legacy solid-fat value x the median saturated/solid
+     ratio of matched foods in the same category, as before.
+as = added sugar g (FPED added sugars).
+Foods with no verified nutrition at all are left out (2 in version 3) and listed when building.
 """
 import json, math, re, sys
 
@@ -34,20 +38,28 @@ def display_name(name):
     name = re.sub(r",\s*\(", " (", name)
     return name
 
-src = json.load(open(sys.argv[1]))
-fndds = json.load(open("tools/fndds_satfat.json"))
+src = json.load(open(sys.argv[1] if len(sys.argv) > 1 else "data/food-data-v3.json"))
 
-# Median saturated / solid-fat ratio per category, for foods FNDDS doesn't cover.
+def nutrition(f):
+    return f.get("nutrition_per_100g") or {}
+
+def legacy_solid_fat(f):
+    return float((f.get("source") or {}).get("legacy_fat_value_unverified_g") or 0)
+
+# Median saturated / legacy solid-fat ratio per category, for foods FNDDS doesn't cover.
 ratios = {}
 for f in src:
-    hit, solid = fndds.get(str(f["fdc_id"])), float((f.get("macros") or {}).get("fat") or 0)
-    if hit and solid > 0.5:
-        ratios.setdefault(f.get("category", ""), []).append(min(1.0, hit["sat"] / solid))
+    sat, solid = nutrition(f).get("saturated_fat_g"), legacy_solid_fat(f)
+    if sat is not None and solid > 0.5:
+        ratios.setdefault(f.get("category", ""), []).append(min(1.0, sat / solid))
 median = {c: sorted(v)[len(v) // 2] for c, v in ratios.items()}
-estimated = 0
+estimated, skipped = 0, []
 out = []
 for f in src:
-    m = f.get("macros", {})
+    m = nutrition(f)
+    if m.get("energy_kcal") is None:
+        skipped.append(f'{f["fdc_id"]} {f["name"]} ({(f.get("source") or {}).get("nutrition_status")})')
+        continue
     portions = []
     seen = set()
     for p in f.get("portions", []):
@@ -65,12 +77,9 @@ for f in src:
         portions.append([d, grams])
     def r(x, n=3):
         return round(float(x or 0), n)
-    hit = fndds.get(str(f["fdc_id"]))
-    if hit:
-        sat = hit["sat"]
-    else:
-        solid = float(m.get("fat") or 0)
-        sat = solid * median.get(f.get("category", ""), 0.5)
+    sat = m.get("saturated_fat_g")
+    if sat is None:
+        sat = legacy_solid_fat(f) * median.get(f.get("category", ""), 0.5)
         estimated += 1
     out.append({
         "id": f["fdc_id"],
@@ -82,10 +91,10 @@ for f in src:
         "t": f.get("foodType", ""),
         "z": f.get("template", ""),
         "p": int(f.get("priority") or 0),
-        "cal": r(m.get("calories"), 1),
-        "fr": r(m.get("fruit")), "veg": r(m.get("vegetable")), "gr": r(m.get("grain")),
-        "pro": r(m.get("protein")), "dai": r(m.get("dairy")),
-        "sf": r(sat, 2), "as": r(m.get("sugar"), 2),
+        "cal": r(m.get("energy_kcal"), 1),
+        "fr": r(m.get("fruit_cup_eq")), "veg": r(m.get("vegetable_cup_eq")), "gr": r(m.get("grain_oz_eq")),
+        "pro": r(m.get("protein_foods_oz_eq")), "dai": r(m.get("dairy_cup_eq")),
+        "sf": r(sat, 2), "as": r(m.get("added_sugar_g"), 2),
         "po": portions,
     })
 # Every serving must weigh something, or logging it adds nothing (#28).
@@ -94,3 +103,5 @@ for food in out:
         assert isinstance(grams, (int, float)) and math.isfinite(grams) and grams > 0, (food["id"], label, grams)
 json.dump(out, open("Nouri/Resources/Data/foods.json", "w"), separators=(",", ":"), ensure_ascii=False)
 print(len(out), "foods;", estimated, "with estimated saturated fat")
+if skipped:
+    print("Left out (no verified nutrition):", *skipped, sep="\n  ")

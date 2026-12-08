@@ -10,8 +10,7 @@ final class PersistenceTests: XCTestCase {
     private var context: ModelContext { container.mainContext }
 
     override func setUp() async throws {
-        container = try ModelContainer(for: MealEntry.self, LoggedFood.self, UsageEvent.self,
-                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        container = try NouriStore.makeContainer(inMemory: true)
     }
 
     private let banana = Food(id: 1, name: "Banana, raw", synonyms: [], category: "Fruit", foodType: "", sizeTemplate: "",
