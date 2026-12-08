@@ -116,13 +116,13 @@ enum PDFExport {
         return url
     }
 
-    static func measure(_ text: String, width: CGFloat, attrs: [NSAttributedString.Key: Any]) -> CGFloat {
+    nonisolated static func measure(_ text: String, width: CGFloat, attrs: [NSAttributedString.Key: Any]) -> CGFloat {
         ceil((text as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
                                              options: .usesLineFragmentOrigin, attributes: attrs, context: nil).height)
     }
 
     /// Splits text into pieces no taller than `maxHeight`, breaking between lines, then between words.
-    static func split(_ text: String, width: CGFloat, maxHeight: CGFloat, attrs: [NSAttributedString.Key: Any]) -> [String] {
+    nonisolated static func split(_ text: String, width: CGFloat, maxHeight: CGFloat, attrs: [NSAttributedString.Key: Any]) -> [String] {
         var pieces: [String] = []
         var current = ""
         func fits(_ candidate: String) -> Bool { measure(candidate, width: width, attrs: attrs) <= maxHeight }

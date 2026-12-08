@@ -22,15 +22,18 @@ final class FoodDatabase {
     private var loading = false
 
     func load() async {
+        await load(from: Bundle.main.url(forResource: "foods", withExtension: "json"))
+    }
+
+    /// Loads a food list file; `nil` means it's missing. Separate from `load()` so tests can use broken files.
+    func load(from url: URL?) async {
         guard !isLoaded, !loading else { return }
         loading = true
         loadError = nil
         defer { loading = false }
         do {
             let loaded = try await Task.detached(priority: .userInitiated) { () throws -> [Food] in
-                guard let url = Bundle.main.url(forResource: "foods", withExtension: "json") else {
-                    throw CocoaError(.fileNoSuchFile)
-                }
+                guard let url else { throw CocoaError(.fileNoSuchFile) }
                 let data = try Data(contentsOf: url)
                 return try JSONDecoder().decode([Food].self, from: data)
             }.value

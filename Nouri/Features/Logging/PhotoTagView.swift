@@ -102,48 +102,75 @@ struct PhotoTagView: View {
         .background(Palette.canvas)
     }
 
+    // Split into small pieces: as one expression this was too much for the type checker (CI, Xcode 16.4).
     private var photo: some View {
         GeometryReader { geo in
-            let rect = fittedRect(image.size, in: geo.size)
-            ZStack(alignment: .topLeading) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    // VoiceOver and Switch Control can't tap a spot, so activating the photo adds a food
-                    // at an automatic position (#33).
-                    .accessibilityLabel("Meal photo with \(tagged.count) tagged foods")
-                    .accessibilityHint("Double-tap to add a food")
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { addWithoutPosition() }
-                ForEach(Array(tagged.enumerated()), id: \.element.id) { index, draft in
-                    if let tag = draft.tag {
-                        TagMarker(number: index + 1, color: draft.food.group.swatch.fill, label: draft.food.name.shortFoodName)
-                            .position(x: rect.minX + tag.x * rect.width, y: rect.minY + tag.y * rect.height)
-                            .onTapGesture { editing = draft }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Tag \(index + 1), \(draft.food.name), \(draft.amountDescription)")
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityAction { editing = draft }
-                            .accessibilityAction(named: "Remove") { remove(draft) }
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                }
-                if let p = pendingPoint {
-                    Circle().strokeBorder(.white, lineWidth: 3)
-                        .background(Circle().fill(meal.color.opacity(0.6)))
-                        .frame(width: 34, height: 34)
-                        .position(x: rect.minX + p.x * rect.width, y: rect.minY + p.y * rect.height)
-                }
-            }
-            .contentShape(Rectangle())
-            .onTapGesture(coordinateSpace: .local) { location in
-                guard rect.contains(location) else { return }
-                Haptics.tick()
-                pendingPoint = CGPoint(x: (location.x - rect.minX) / rect.width, y: (location.y - rect.minY) / rect.height)
-            }
+            photoCanvas(size: geo.size, rect: fittedRect(image.size, in: geo.size))
         }
         .background(Color.black.opacity(0.9))
+    }
+
+    private func photoCanvas(size: CGSize, rect: CGRect) -> some View {
+        ZStack(alignment: .topLeading) {
+            photoImage(size: size)
+            ForEach(Array(tagged.enumerated()), id: \.element.id) { index, draft in
+                tagMarker(index: index, draft: draft, rect: rect)
+            }
+            pendingMarker(rect: rect)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(coordinateSpace: .local) { location in
+            tap(at: location, in: rect)
+        }
+    }
+
+    private func photoImage(size: CGSize) -> some View {
+        Image(uiImage: image)
+            .resizable()
+            .scaledToFit()
+            .frame(width: size.width, height: size.height)
+            // VoiceOver and Switch Control can't tap a spot, so activating the photo adds a food
+            // at an automatic position (#33).
+            .accessibilityLabel(Text("Meal photo with \(tagged.count) tagged foods"))
+            .accessibilityHint(Text("Double-tap to add a food"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { addWithoutPosition() }
+    }
+
+    @ViewBuilder
+    private func tagMarker(index: Int, draft: DraftFood, rect: CGRect) -> some View {
+        if let tag = draft.tag {
+            let label: String = "Tag \(index + 1), \(draft.food.name), \(draft.amountDescription)"
+            let x: CGFloat = rect.minX + tag.x * rect.width
+            let y: CGFloat = rect.minY + tag.y * rect.height
+            TagMarker(number: index + 1, color: draft.food.group.swatch.fill, label: draft.food.name.shortFoodName)
+                .position(x: x, y: y)
+                .onTapGesture { editing = draft }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(label))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { editing = draft }
+                .accessibilityAction(named: Text("Remove")) { remove(draft) }
+                .transition(.scale.combined(with: .opacity))
+        }
+    }
+
+    @ViewBuilder
+    private func pendingMarker(rect: CGRect) -> some View {
+        if let p = pendingPoint {
+            let x: CGFloat = rect.minX + p.x * rect.width
+            let y: CGFloat = rect.minY + p.y * rect.height
+            Circle().strokeBorder(.white, lineWidth: 3)
+                .background(Circle().fill(meal.color.opacity(0.6)))
+                .frame(width: 34, height: 34)
+                .position(x: x, y: y)
+        }
+    }
+
+    private func tap(at location: CGPoint, in rect: CGRect) {
+        guard rect.contains(location), rect.width > 0, rect.height > 0 else { return }
+        Haptics.tick()
+        pendingPoint = CGPoint(x: (location.x - rect.minX) / rect.width, y: (location.y - rect.minY) / rect.height)
     }
 
     private var tagList: some View {

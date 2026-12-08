@@ -5,6 +5,7 @@ import SwiftData
 /// Ranking runs off the main thread after a short pause in typing, and only the newest query's results are shown (#34).
 struct FoodSearchResults: View {
     @Environment(FoodDatabase.self) private var database
+    @Environment(\.modelContext) private var context
     let query: String
     var onPick: (Food) -> Void
 
@@ -23,7 +24,7 @@ struct FoodSearchResults: View {
                         .font(Typo.headline).foregroundStyle(Palette.ink)
                     Text("Search needs Nouri’s built-in food list. Try again; if it keeps failing, reinstalling Nouri from the App Store restores it.")
                         .font(Typo.callout).foregroundStyle(Palette.ink2)
-                    Button("Try again") { Task { await database.load() } }
+                    Button("Try again") { Task { await retryLoad() } }
                         .buttonStyle(ChipStyle(selected: true, tint: Palette.butter, ink: Palette.ink))
                 }
                 .padding(Spacing.m)
@@ -49,6 +50,14 @@ struct FoodSearchResults: View {
         }
         .task(id: TaskKey(query: query, loaded: database.isLoaded)) {
             await refresh()
+        }
+    }
+
+    /// After a successful retry, run the one-time repair that waits for the food list (from PR #43).
+    private func retryLoad() async {
+        await database.load()
+        if database.isLoaded {
+            SaturatedFatFix.runOnce(database: database, context: context)
         }
     }
 
