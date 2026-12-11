@@ -31,31 +31,47 @@ struct TodayView: View {
         ZStack(alignment: .bottom) {
             HillsBackground(tint: currentMeal.color)
 
-            ScrollView {
-                VStack(spacing: Spacing.l) {
-                    header
-                    if !profileStore.targets.isPersonal {
-                        ProfileBanner(action: onOpenProfile)
-                            .padding(.horizontal, Spacing.screen)
+            // The controls sit below the scroll area, not over it, so the usual chips and the hint
+            // under Add can never overlap (#126). The content fades out just above the controls.
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(spacing: Spacing.l) {
+                        header
+                        if !profileStore.targets.isPersonal {
+                            ProfileBanner(action: onOpenProfile)
+                                .padding(.horizontal, Spacing.screen)
+                        }
+                        TodayPlate(foods: todaysFoods, day: today, status: slotStatus, current: currentMeal,
+                                   pipMood: profileStore.profile.pipEnabled ? pipMood : nil,
+                                   pipCheer: pipCheer,
+                                   onSelect: select)
+                            .frame(maxWidth: 360)
+                            .padding(.horizontal, Spacing.l)
+                        askPipButton
+                        limitNote
+                        if !profileStore.profile.simpleToday { usualChips }
+                        if controlsInline { bottomControls }
+                        Spacer(minLength: Spacing.l)
                     }
-                    TodayPlate(foods: todaysFoods, day: today, status: slotStatus, current: currentMeal,
-                               pipMood: profileStore.profile.pipEnabled ? pipMood : nil,
-                               pipCheer: pipCheer,
-                               onSelect: select)
-                        .frame(maxWidth: 360)
-                        .padding(.horizontal, Spacing.l)
-                    askPipButton
-                    limitNote
-                    if !profileStore.profile.simpleToday { usualChips }
-                    if controlsInline { bottomControls }
-                    Spacer(minLength: controlsInline ? Spacing.l : 200)
+                    .padding(.top, Spacing.m)
                 }
-                .padding(.top, Spacing.m)
-            }
-            .scrollIndicators(.hidden)
-            .statusBarBackdrop()
+                .scrollIndicators(.hidden)
+                .mask {
+                    VStack(spacing: 0) {
+                        Color.black
+                        if !controlsInline {
+                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                                .frame(height: Spacing.l)
+                        }
+                    }
+                }
+                .statusBarBackdrop()
 
-            if !controlsInline { bottomControls }
+                if !controlsInline {
+                    bottomControls
+                        .padding(.top, Spacing.s)
+                }
+            }
         }
         .onReceive(clock) { now = $0 }
         .onChange(of: todaysFoods.count) { old, new in
