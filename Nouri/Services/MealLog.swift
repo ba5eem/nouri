@@ -187,7 +187,7 @@ enum MealLog {
         let entry = record.entry
         if !entry.isDeleted {
             let others = entry.foods.filter { !added.contains($0.persistentModelID) && !$0.isDeleted }
-            let now = Fields(entry)
+            let now = UndoRecord.Fields(entry)
             let untouched = record.written.map { $0 == now } ?? true
             if record.createdEntry && others.isEmpty && entry.leftoverPhoto == nil && untouched {
                 context.delete(entry)
