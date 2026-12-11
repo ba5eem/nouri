@@ -57,13 +57,27 @@ enum WaterAmount: Int, CaseIterable, Identifiable, Sendable {
 /// Adding and taking back water.
 @MainActor
 enum WaterLog {
+    /// Adds a splash on `date`'s day. Its time is kept strictly after the day's latest splash, in whole seconds,
+    /// so creation order survives even when several are added to a past day at the same noon (#65).
     @discardableResult
     static func add(_ amount: WaterAmount? = nil, at date: Date = .now, context: ModelContext) -> WaterSip? {
-        let sip = WaterSip(at: date, milliliters: amount?.milliliters ?? 0)
+        let key = CivilDay.key(for: date)
+        let sameDay = ((try? context.fetch(FetchDescriptor<WaterSip>())) ?? []).filter { $0.dayKey == key }
+        let time = orderedTime(for: date, after: sameDay.map(\.at).max())
+        let sip = WaterSip(at: time, milliliters: amount?.milliliters ?? 0)
+        sip.dayKey = key
         context.insert(sip)
         guard MealLog.save(context) else { return nil }
         UsageLog.shared.tap(amount == nil ? "water" : "water-amount")
         return sip
+    }
+
+    /// `date`, or one second after `latest` if that's later, on a whole second.
+    static func orderedTime(for date: Date, after latest: Date?) -> Date {
+        let whole = Date(timeIntervalSinceReferenceDate: date.timeIntervalSinceReferenceDate.rounded(.down))
+        guard let latest else { return whole }
+        let next = Date(timeIntervalSinceReferenceDate: latest.timeIntervalSinceReferenceDate.rounded(.down) + 1)
+        return max(whole, next)
     }
 
     /// Takes back the latest splash of that day.

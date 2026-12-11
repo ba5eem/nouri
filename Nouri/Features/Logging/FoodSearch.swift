@@ -14,6 +14,12 @@ struct FoodSearchResults: View {
     @State private var results: [PhraseResults] = []
     @State private var shownQuery = ""
 
+    /// What to do when the food list won't open. Never suggests deleting the app, which would erase the diary (#64).
+    static let catalogHelp = "Search needs Nouri’s built-in food list. Try again. If it keeps failing, update Nouri in the App Store, or restart your iPhone. Your meals are safe. Please don’t delete Nouri: that erases your diary. If you need to reinstall, first export a backup (Me → Your data), or use Settings → General → iPhone Storage → Nouri → Offload App, which keeps your data."
+
+    /// Results can be picked only when they belong to the query on screen.
+    static func isCurrent(shown: String, query: String) -> Bool { shown == query }
+
     /// Long pastes are capped so one search can't stall the phone.
     static let maxPhrases = 8
     static let maxLength = 300
@@ -24,7 +30,7 @@ struct FoodSearchResults: View {
                 VStack(alignment: .leading, spacing: Spacing.s) {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(Typo.headline).foregroundStyle(Palette.ink)
-                    Text("Search needs Nouri’s built-in food list. Try again; if it keeps failing, reinstalling Nouri from the App Store restores it.")
+                    Text(Self.catalogHelp)
                         .font(Typo.callout).foregroundStyle(Palette.ink2)
                     Button("Try again") { Task { await retryLoad() } }
                         .buttonStyle(ChipStyle(selected: true, tint: Palette.butter, ink: Palette.ink))
@@ -42,11 +48,16 @@ struct FoodSearchResults: View {
                         Text("Nothing found for “\(group.phrase)”. Try a simpler word.")
                             .font(Typo.callout).foregroundStyle(Palette.ink2)
                     }
+                    // Rows from an earlier query stay visible but can't be picked until the new results arrive (#63).
+                    let current = Self.isCurrent(shown: shownQuery, query: query)
                     ForEach(group.foods) { food in
                         FoodRow(food: food) {
+                            guard Self.isCurrent(shown: shownQuery, query: query) else { return }
                             UsageLog.shared.search(group.phrase, picked: true)
                             onPick(food)
                         }
+                        .disabled(!current)
+                        .opacity(current ? 1 : 0.45)
                     }
                 }
             }

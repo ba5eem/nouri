@@ -7,7 +7,7 @@ struct WeeklyNotesCard: View {
     @Query private var entries: [MealEntry]
     @Query private var water: [WaterSip]
 
-    private var notes: [Observation] {
+    private var notes: [WeeklyNote] {
         let waterDays = profileStore.profile.showWater ? Set(water.map(\.dayKey)) : []
         return WeeklyObservations.make(entries: entries, waterDays: waterDays)
     }
@@ -34,7 +34,7 @@ struct WeeklyNotesCard: View {
         }
     }
 
-    private func row(_ note: Observation, link: Bool) -> some View {
+    private func row(_ note: WeeklyNote, link: Bool) -> some View {
         HStack(spacing: Spacing.m) {
             icon(note.icon).frame(width: 30, height: 30)
             Text(note.text).font(Typo.headline).foregroundStyle(Palette.ink)
@@ -47,7 +47,7 @@ struct WeeklyNotesCard: View {
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder private func icon(_ icon: Observation.Icon) -> some View {
+    @ViewBuilder private func icon(_ icon: WeeklyNote.Icon) -> some View {
         switch icon {
         case .group(let group): GroupShapeView(group: group, seed: 5, slab: false)
         case .meal(let meal): MealGlyph(meal: meal, size: 26)
@@ -59,7 +59,7 @@ struct WeeklyNotesCard: View {
 
 /// The meals behind one observation, newest first.
 struct ObservationMealsView: View {
-    let note: Observation
+    let note: WeeklyNote
     let entries: [MealEntry]
 
     var body: some View {

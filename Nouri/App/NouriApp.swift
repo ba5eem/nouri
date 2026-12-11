@@ -49,10 +49,10 @@ struct NouriApp: App {
             case .active:
                 if store.container == nil { store.open() }
                 UsageLog.shared.startSession()
-                // Roll the week of water nudges forward, with fresh jokes.
+                // Reshuffle the water jokes. The breaks repeat weekly on their own, so this is only for variety (#67).
                 if profileStore.profile.waterReminders {
                     let profile = profileStore.profile
-                    Task { await ReminderScheduler.scheduleWater(for: profile) }
+                    ReminderScheduler.refresh(for: profile)
                 }
             case .background: UsageLog.shared.endSession()
             default: break

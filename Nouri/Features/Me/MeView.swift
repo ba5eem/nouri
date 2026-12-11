@@ -540,7 +540,7 @@ struct RemindersView: View {
             Calendar.current.date(bySettingHour: t.hour, minute: t.minute, second: 0, of: .now)?
                 .formatted(date: .omitted, time: .shortened)
         }
-        return "Every day at \(times.formatted(.list(type: .and))), each with a different joke."
+        return "Every day at \(times.formatted(.list(type: .and))), each with a different joke. They keep coming whether or not you open Nouri."
     }
 
     private func minuteBinding(_ key: WritableKeyPath<Profile, Int>) -> Binding<Date> {

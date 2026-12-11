@@ -11,6 +11,17 @@ enum DayMigration {
     static func run(context: ModelContext, calendar: Calendar = .current) {
         guard let all = try? context.fetch(FetchDescriptor<MealEntry>()) else { return }
 
+        // 0. Earlier versions read keys in the iPhone's calendar system (#68). A key made under, say, the Buddhist
+        //    calendar looks centuries off in Gregorian: rebuild it from the meal's midnight, or from when it was
+        //    logged if that midnight was already moved.
+        for entry in all where entry.dayKey != 0 && !CivilDay.isPlausible(entry.dayKey) {
+            let fromDay = CivilDay.key(for: entry.day, calendar: calendar)
+            entry.dayKey = CivilDay.isPlausible(fromDay) ? fromDay : CivilDay.key(for: entry.loggedAt, calendar: calendar)
+        }
+        for sip in (try? context.fetch(FetchDescriptor<WaterSip>())) ?? [] where !CivilDay.isPlausible(sip.dayKey) {
+            sip.dayKey = CivilDay.key(for: sip.at, calendar: calendar)
+        }
+
         // 1. Older meals have no dayKey: their stored midnight was made in the zone they were logged in,
         //    which is almost always the zone the phone is in at the first launch of this version.
         for entry in all where entry.dayKey == 0 {

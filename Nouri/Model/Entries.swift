@@ -126,16 +126,32 @@ final class LoggedFood {
 /// Calendar dates that don't depend on the time zone (#20).
 /// A meal belongs to the date it was logged for, wherever the phone is when you look at it later.
 enum CivilDay {
+    /// Keys are always Gregorian yyyymmdd, whatever calendar system the iPhone uses (#68). Only the
+    /// calendar's time zone is used, which keeps the time-zone policy of #20.
+    static func gregorian(in timeZone: TimeZone = .current) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
+    }
+
     static func key(for date: Date, calendar: Calendar = .current) -> Int {
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        let c = gregorian(in: calendar.timeZone).dateComponents([.year, .month, .day], from: date)
         return (c.year ?? 2000) * 10_000 + (c.month ?? 1) * 100 + (c.day ?? 1)
     }
 
     /// Start of that calendar date in `calendar`'s time zone.
     static func start(of key: Int, calendar: Calendar = .current) -> Date? {
         guard key > 0 else { return nil }
+        let g = gregorian(in: calendar.timeZone)
         let comps = DateComponents(year: key / 10_000, month: (key / 100) % 100, day: key % 100)
-        return calendar.date(from: comps).map { calendar.startOfDay(for: $0) }
+        return g.date(from: comps).map { g.startOfDay(for: $0) }
+    }
+
+    /// False for keys from another calendar system, e.g. a Buddhist year 2569 saved by an earlier version.
+    static func isPlausible(_ key: Int, now: Date = .now) -> Bool {
+        let year = key / 10_000
+        let thisYear = gregorian().component(.year, from: now)
+        return year > 1900 && year <= thisYear + 1
     }
 }
 

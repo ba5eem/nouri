@@ -27,16 +27,40 @@ enum ReminderScheduler {
         }
     }
 
-    /// Replaces Nouri's pending reminders. Returns the meals whose reminder couldn't be scheduled.
-    @discardableResult
+    /// Where requests go. Tests swap in a fake.
+    @MainActor static var center: NotificationScheduling = UNUserNotificationCenter.current()
+
+    @MainActor private static var queue: Task<[Meal], Never>?
+    @MainActor private static var generation = 0
+
+    /// Replaces Nouri's pending reminders, meals and water. Returns the meals whose reminder couldn't be scheduled.
+    ///
+    /// Replacements run one at a time, and the latest settings win (#66): a newer call waits for the one in progress,
+    /// which stops adding as soon as it knows it's out of date, and then the newer call clears and schedules afresh.
+    @MainActor @discardableResult
     static func reschedule(for profile: Profile) async -> [Meal] {
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: Meal.allCases.map { "nouri.reminder.\($0.rawValue)" })
+        generation += 1
+        let mine = generation
+        let previous = queue
+        let task = Task { @MainActor () -> [Meal] in
+            _ = await previous?.value
+            guard mine == generation else { return [] }  // a newer call will do the work
+            return await replaceAll(for: profile, generation: mine)
+        }
+        queue = task
+        return await task.value
+    }
+
+    @MainActor
+    private static func replaceAll(for profile: Profile, generation mine: Int) async -> [Meal] {
+        center.removePendingNotificationRequests(withIdentifiers: Meal.allCases.map { "nouri.reminder.\($0.rawValue)" }
+                                                   + allWaterIdentifiers + legacyWaterIdentifiers)
         var failed: [Meal] = []
         // Paused: nothing is scheduled, but every reminder keeps its settings (#56).
         for meal in Meal.allCases where !profile.remindersPaused {
             let reminder = profile.reminder(for: meal)
             guard reminder.enabled else { continue }
+            guard mine == generation else { return failed }
             let content = UNMutableNotificationContent()
             content.title = "\(meal.name) time"
             content.body = reminder.message.isEmpty ? meal.defaultReminderMessage : reminder.message
@@ -51,7 +75,10 @@ enum ReminderScheduler {
                 failed.append(meal)
             }
         }
-        await scheduleWater(for: profile)
+        for request in waterRequests(for: profile) {
+            guard mine == generation else { return failed }
+            try? await center.add(request)
+        }
         return failed
     }
 
@@ -59,7 +86,8 @@ enum ReminderScheduler {
 
     /// The most water breaks a day (#57).
     static let maxWaterSlots = 6
-    /// How many days ahead are scheduled. Each opening of the app rolls this forward with fresh lines.
+    /// Water breaks repeat weekly, one set per weekday, so they never run out (#67) and each day of the week
+    /// has its own jokes. Opening the app reshuffles them.
     static let waterDays = 7
 
     static let waterLines = [
@@ -79,41 +107,36 @@ enum ReminderScheduler {
         "Be like a fish: wet and fabulous. 🐟"
     ]
 
-    static func waterIdentifier(day: Int, slot: Int) -> String { "nouri.water.\(day).\(slot)" }
+    /// `weekday` is 1 (Sunday) to 7.
+    static func waterIdentifier(day weekday: Int, slot: Int) -> String { "nouri.water.\(weekday).\(slot)" }
 
     static var allWaterIdentifiers: [String] {
-        (0..<waterDays).flatMap { day in (0..<maxWaterSlots).map { waterIdentifier(day: day, slot: $0) } }
+        (1...waterDays).flatMap { day in (0..<maxWaterSlots).map { waterIdentifier(day: day, slot: $0) } }
     }
 
-    /// Replaces the water nudges: one-off notifications for the next week, each with a random line.
-    static func scheduleWater(for profile: Profile, from now: Date = .now) async {
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: allWaterIdentifiers)
-        guard profile.waterReminders, !profile.remindersPaused else { return }
-        let waterTimes = Array(profile.waterTimes.prefix(maxWaterSlots))
-        let calendar = Calendar.current
+    /// Day 0 was used by the earlier one-week schedule; cleared so nothing old lingers.
+    static var legacyWaterIdentifiers: [String] { (0..<maxWaterSlots).map { waterIdentifier(day: 0, slot: $0) } }
+
+    /// Weekly repeating water breaks with shuffled jokes; empty when they're off or paused.
+    static func waterRequests(for profile: Profile) -> [UNNotificationRequest] {
+        guard profile.waterReminders, !profile.remindersPaused else { return [] }
+        let times = Array(profile.waterTimes.prefix(maxWaterSlots))
         var lines = waterLines.shuffled()
-        for day in 0..<waterDays {
-            guard let date = calendar.date(byAdding: .day, value: day, to: calendar.startOfDay(for: now)) else { continue }
-            for (slot, time) in waterTimes.enumerated() {
-                guard let fire = calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: date),
-                      fire > now else { continue }
+        var requests: [UNNotificationRequest] = []
+        for weekday in 1...waterDays {
+            for (slot, time) in times.enumerated() {
                 if lines.isEmpty { lines = waterLines.shuffled() }
                 let content = UNMutableNotificationContent()
                 content.title = "Water break"
                 content.body = lines.removeLast()
                 content.sound = .default
-                let comps = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
-                let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
-                try? await center.add(UNNotificationRequest(identifier: waterIdentifier(day: day, slot: slot),
-                                                            content: content, trigger: trigger))
+                let trigger = UNCalendarNotificationTrigger(
+                    dateMatching: DateComponents(hour: time.hour, minute: time.minute, weekday: weekday), repeats: true)
+                requests.append(UNNotificationRequest(identifier: waterIdentifier(day: weekday, slot: slot),
+                                                      content: content, trigger: trigger))
             }
         }
-    }
-
-    /// Fire-and-forget version for places that only need the schedule refreshed (erase, launch).
-    static func refresh(for profile: Profile) {
-        Task { let _: [Meal] = await reschedule(for: profile) }
+        return requests
     }
 
     @MainActor
@@ -123,3 +146,11 @@ enum ReminderScheduler {
         }
     }
 }
+
+/// The part of the notification center Nouri uses, so tests can check the schedule without iOS.
+protocol NotificationScheduling: AnyObject {
+    func add(_ request: UNNotificationRequest) async throws
+    func removePendingNotificationRequests(withIdentifiers identifiers: [String])
+}
+
+extension UNUserNotificationCenter: NotificationScheduling {}
