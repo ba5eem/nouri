@@ -73,6 +73,7 @@ struct PortionView: View {
                 Text(confirmTitle).frame(maxWidth: .infinity)
             }
             .buttonStyle(SlabButtonStyle())
+            .accessibilityIdentifier("portionConfirm")
             .disabled(!(chosenGrams > 0) || !chosenGrams.isFinite)
             .padding(Spacing.screen)
             .background(Palette.canvas.opacity(0.95))

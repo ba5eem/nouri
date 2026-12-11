@@ -14,11 +14,19 @@
 			remoteGlobalIDString = 99E3A65F4F675A4C8FFE1D70;
 			remoteInfo = Nouri;
 		};
+		F68C404B2E28CC720C733DEE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1781F676DEDF5767F3243DB0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 99E3A65F4F675A4C8FFE1D70;
+			remoteInfo = Nouri;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		8E42256A89ABABDDA8DEA8F9 /* Nouri.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Nouri.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		789695E3F2B97A651F49D58C /* NouriTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NouriTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		FAF375FFFE4D7D261305E431 /* NouriUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NouriUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -32,9 +40,21 @@
 			path = NouriTests;
 			sourceTree = "<group>";
 		};
+		BC1046CBCFABEE80C11A254D /* NouriUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = NouriUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		A9B5D01286ACD9FD07BFC323 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A9948045647E677B82CC85DE = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -57,6 +77,7 @@
 			children = (
 				60D86AF7F62818E455EC2D46 /* Nouri */,
 				864BB2D2707E9DFAC4111545 /* NouriTests */,
+				BC1046CBCFABEE80C11A254D /* NouriUITests */,
 				D71BD8A0B6A6AA54EDBA6454 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -66,6 +87,7 @@
 			children = (
 				8E42256A89ABABDDA8DEA8F9 /* Nouri.app */,
 				789695E3F2B97A651F49D58C /* NouriTests.xctest */,
+				FAF375FFFE4D7D261305E431 /* NouriUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -118,6 +140,29 @@
 			productReference = 789695E3F2B97A651F49D58C /* NouriTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		C7C07F640C790BF35E7AAEA1 /* NouriUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1B0C637CDDCE69E4F2E9334C /* Build configuration list for PBXNativeTarget "NouriUITests" */;
+			buildPhases = (
+				93FA0CEB6D19ECE8A0B06A15 /* Sources */,
+				A9B5D01286ACD9FD07BFC323 /* Frameworks */,
+				C661AB25C10CED0943363866 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				6A7A167B93C4FDC5112FC538 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				BC1046CBCFABEE80C11A254D /* NouriUITests */,
+			);
+			name = NouriUITests;
+			packageProductDependencies = (
+			);
+			productName = NouriUITests;
+			productReference = FAF375FFFE4D7D261305E431 /* NouriUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -132,6 +177,10 @@
 						CreatedOnToolsVersion = 16.0;
 					};
 					A5649AF0A3F95056C707E3B6 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 99E3A65F4F675A4C8FFE1D70;
+					};
+					C7C07F640C790BF35E7AAEA1 = {
 						CreatedOnToolsVersion = 16.0;
 						TestTargetID = 99E3A65F4F675A4C8FFE1D70;
 					};
@@ -153,11 +202,19 @@
 			targets = (
 				99E3A65F4F675A4C8FFE1D70 /* Nouri */,
 				A5649AF0A3F95056C707E3B6 /* NouriTests */,
+				C7C07F640C790BF35E7AAEA1 /* NouriUITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		C661AB25C10CED0943363866 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		1BA65D4A58B23C5DD8FE4933 = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -175,6 +232,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		93FA0CEB6D19ECE8A0B06A15 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AFCAB6A054E0DD2BB35C9171 = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -197,9 +261,48 @@
 			target = 99E3A65F4F675A4C8FFE1D70 /* Nouri */;
 			targetProxy = 6243C48879ADA18227307687 /* PBXContainerItemProxy */;
 		};
+		6A7A167B93C4FDC5112FC538 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 99E3A65F4F675A4C8FFE1D70 /* Nouri */;
+			targetProxy = F68C404B2E28CC720C733DEE /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		586BF7FBE937227DE73210B6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = app.nouri.NouriUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Nouri;
+			};
+			name = Debug;
+		};
+		86C1EE93D1950B5642830C97 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = app.nouri.NouriUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Nouri;
+			};
+			name = Release;
+		};
 		7B2EDCE72AD696F18C8E0E01 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -424,6 +527,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		1B0C637CDDCE69E4F2E9334C /* Build configuration list for PBXNativeTarget "NouriUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				586BF7FBE937227DE73210B6 /* Debug */,
+				86C1EE93D1950B5642830C97 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		A8B5E354B10E55F8FC85B702 /* Build configuration list for PBXProject "Nouri" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

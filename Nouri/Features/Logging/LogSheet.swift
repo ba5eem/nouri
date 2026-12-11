@@ -378,6 +378,7 @@ struct LogSheet: View {
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(SlabButtonStyle())
+        .accessibilityIdentifier("logSave")
         .disabled(drafts.isEmpty)
         .opacity(drafts.isEmpty ? 0.5 : 1)
         .padding(.horizontal, Spacing.screen)

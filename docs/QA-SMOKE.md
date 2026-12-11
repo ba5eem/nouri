@@ -33,3 +33,11 @@ Record each run in the table at the bottom: device, iOS version, build (commit),
 | Date | Device | iOS | Commit | Result |
 |------|--------|-----|--------|--------|
 | | | | | |
+
+## Simulator screenshots (CI)
+
+Every CI run also runs `NouriUITests`: it adds a meal (search "rice", amount, save, banner, Undo), asks Pip,
+and visits each tab in light, dark and very large text. A screenshot of each step is in the run's `screenshots`
+artifact. The app runs those tests with `-uiTesting`, which keeps meals in memory and settings in a throwaway
+suite (`Nouri/App/UITestMode.swift`), so they never touch a real diary. They complement this checklist; they
+don't replace a run on a real iPhone.

@@ -5,7 +5,7 @@ import Observation
 @main
 struct NouriApp: App {
     @State private var database = FoodDatabase()
-    @State private var profileStore = ProfileStore()
+    @State private var profileStore = UITestMode.makeProfileStore()
     @State private var store = DataStore()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -22,6 +22,7 @@ struct NouriApp: App {
                         .task {
                             ExportFiles.removeAll()  // exports are for sharing right away, not keeping (#24)
                             await database.load()
+                            UITestMode.seed(database: database, context: container.mainContext)
                             if profileStore.profile.autoRemoveOldPhotos {
                                 PhotoCleanup.run(retentionDays: 28, context: container.mainContext)
                             }
@@ -74,7 +75,7 @@ final class DataStore {
     func open() {
         guard container == nil else { return }
         do {
-            let opened = try NouriStore.makeContainer()
+            let opened = try UITestMode.makeContainer()
             container = opened
             failure = nil
             UsageLog.shared.configure(opened)

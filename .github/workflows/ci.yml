@@ -15,7 +15,7 @@ concurrency:
 jobs:
   test:
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -33,9 +33,39 @@ jobs:
           DEST=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next('id='+x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
           xcodebuild test \
             -project Nouri.xcodeproj -scheme Nouri \
-            -destination "$DEST" \
+            -destination "$DEST" -skip-testing:NouriUITests \
             -parallel-testing-enabled NO -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO | tee xcodebuild-test.log
+
+      - name: UI screenshots (simulator)
+        # Drives the main journeys and keeps a screenshot of each step (NouriUITests). Not a release gate yet.
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          DEST=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next('id='+x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          xcodebuild test \
+            -project Nouri.xcodeproj -scheme Nouri \
+            -destination "$DEST" -only-testing:NouriUITests \
+            -parallel-testing-enabled NO -resultBundlePath UIScreens.xcresult \
+            CODE_SIGNING_ALLOWED=NO | tee xcodebuild-ui.log
+
+      - name: Export screenshots
+        if: always()
+        run: |
+          mkdir -p screenshots
+          if [ -d UIScreens.xcresult ]; then
+            xcrun xcresulttool export attachments --path UIScreens.xcresult --output-path screenshots-raw || true
+            python3 .github/scripts/name_screenshots.py screenshots-raw screenshots || true
+          fi
+          ls screenshots | head -100
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: warn
 
       - name: Release build (generic iOS device, unsigned)
         run: |
@@ -53,4 +83,5 @@ jobs:
           name: test-results
           path: |
             TestResults.xcresult
+            UIScreens.xcresult
             xcodebuild-*.log

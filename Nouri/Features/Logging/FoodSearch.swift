@@ -153,6 +153,7 @@ struct FoodRow: View {
         }
         .buttonStyle(PressDownStyle())
         .accessibilityLabel(food.name)
+        .accessibilityIdentifier("foodResult")
         .accessibilityValue(subtitle)
         .accessibilityHint("Choose an amount")
     }
@@ -182,6 +183,7 @@ struct SearchField: View {
                 .focused(focused)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
+                .accessibilityIdentifier("foodSearch")
                 .onSubmit { UsageLog.shared.search(text) }
             if !text.isEmpty {
                 Button { text = "" } label: {
