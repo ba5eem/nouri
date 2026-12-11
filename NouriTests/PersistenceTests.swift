@@ -111,7 +111,7 @@ final class PersistenceTests: XCTestCase {
         let water = (try? context.fetch(FetchDescriptor<WaterSip>())) ?? []
         let data = try DataExport.makeData(entries: allEntries(), water: water, profile: Profile())
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(json["schemaVersion"] as? Int, 3)
+        XCTAssertEqual(json["schemaVersion"] as? Int, 4)
         let splashes = try XCTUnwrap(json["water"] as? [[String: Any]])
         XCTAssertEqual(splashes.count, 2)
         XCTAssertEqual(splashes.compactMap { $0["milliliters"] as? Double }, [250])

@@ -7,6 +7,8 @@ struct MeView: View {
     @Environment(\.modelContext) private var context
     @Query private var entries: [MealEntry]
     @Query private var waterSips: [WaterSip]
+    @Query private var favorites: [FavoriteMeal]
+    @Query private var myFoods: [PersonalFood]
 
     @State private var pdfURL: URL?
     @State private var jsonURL: URL?
@@ -47,13 +49,12 @@ struct MeView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .contentMargins(.bottom, 96, for: .scrollContent)  // clear of the floating tab bar
             .background(Palette.canvas)
             .navigationTitle("Me")
             .keyboardDoneButton()
             .safeAreaInset(edge: .top, spacing: 0) { summaryBar }
             .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 90) }
-            .confirmationDialog("Erase all meals and your profile?", isPresented: $confirmErase, titleVisibility: .visible) {
+            .confirmationDialog("Erase all meals, water, favorites, My foods and your profile?", isPresented: $confirmErase, titleVisibility: .visible) {
                 Button("Erase everything", role: .destructive) { eraseAll() }
             } message: {
                 Text("This can’t be undone.")
@@ -287,6 +288,10 @@ struct MeView: View {
                     Text("Hide screens you don’t need. Nothing is deleted.")
                 }
             }
+            Section("Food") {
+                NavigationLink { FavoritesView() } label: { Label("Favorites and recipes", systemImage: "star") }
+                NavigationLink { PersonalFoodsView() } label: { Label("My foods", systemImage: "square.and.pencil") }
+            }
             Section {
                 NavigationLink("Meal and water reminders") { RemindersView() }
             }
@@ -332,11 +337,12 @@ struct MeView: View {
             } label: {
                 Label("Export everything (JSON)", systemImage: "curlybraces")
             }
-            Text("The JSON has every meal with its foods, notes, tags and photos, plus your profile. The usage log isn’t included.")
+            Text("The JSON has every meal with its foods, notes, tags and photos, water, favorites, My foods and your profile. The usage log isn’t included. Restore it here or on a new phone.")
                 .font(Typo.caption).foregroundStyle(Palette.ink2)
             if let jsonURL {
                 ShareLink(item: jsonURL) { Label("Share JSON", systemImage: "square.and.arrow.up") }
             }
+            RestoreButton()
             Toggle("Backup reminders", isOn: $store.profile.backupReminders)
             NavigationLink { UsageDashboard() } label: { Label("Usage log", systemImage: "chart.bar.xaxis") }
             Button("Erase everything", role: .destructive) { confirmErase = true }
@@ -344,7 +350,8 @@ struct MeView: View {
     }
 
     private func exportJSON(store: ProfileStore) {
-        jsonURL = try? DataExport.makeFile(entries: entries, water: waterSips, profile: store.profile)
+        jsonURL = try? DataExport.makeFile(entries: entries, water: waterSips, favorites: favorites, myFoods: myFoods,
+                                              profile: store.profile)
         UsageLog.shared.record(.export, "json")
         if jsonURL != nil { store.profile.lastBackupAt = .now }
     }
@@ -379,6 +386,8 @@ struct MeView: View {
     private func eraseAll() {
         for entry in entries { context.delete(entry) }
         for sip in waterSips { context.delete(sip) }
+        for favorite in favorites { context.delete(favorite) }
+        for food in myFoods { context.delete(food) }
         guard MealLog.save(context) else { return }
         // Exported copies made in the app go too, along with their share buttons (#24).
         pdfURL = nil

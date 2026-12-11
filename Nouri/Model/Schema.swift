@@ -17,16 +17,25 @@ enum NouriSchemaV2: VersionedSchema {
     static var models: [any PersistentModel.Type] { [MealEntry.self, LoggedFood.self, UsageEvent.self, WaterSip.self] }
 }
 
+/// Version 3 adds favorites and personal foods (#71, #72). Again only new models.
+enum NouriSchemaV3: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(3, 0, 0) }
+    static var models: [any PersistentModel.Type] {
+        [MealEntry.self, LoggedFood.self, UsageEvent.self, WaterSip.self, FavoriteMeal.self, FavoriteFood.self, PersonalFood.self]
+    }
+}
+
 enum NouriMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [NouriSchemaV1.self, NouriSchemaV2.self] }
+    static var schemas: [any VersionedSchema.Type] { [NouriSchemaV1.self, NouriSchemaV2.self, NouriSchemaV3.self] }
     static var stages: [MigrationStage] {
-        [.lightweight(fromVersion: NouriSchemaV1.self, toVersion: NouriSchemaV2.self)]
+        [.lightweight(fromVersion: NouriSchemaV1.self, toVersion: NouriSchemaV2.self),
+         .lightweight(fromVersion: NouriSchemaV2.self, toVersion: NouriSchemaV3.self)]
     }
 }
 
 enum NouriStore {
     /// The current schema; the container is always opened with the migration plan.
-    static var schema: Schema { Schema(versionedSchema: NouriSchemaV2.self) }
+    static var schema: Schema { Schema(versionedSchema: NouriSchemaV3.self) }
 
     static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)

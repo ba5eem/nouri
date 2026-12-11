@@ -63,7 +63,7 @@ These are the design mockups the app was built from (`docs/mockups/src` generate
 
 ## Stored data
 
-Meals and water are stored with SwiftData under a versioned schema (now version 2) with a migration plan. See [docs/SCHEMA.md](docs/SCHEMA.md) before changing any `@Model`. The JSON export format is in [docs/DATA-EXPORT.md](docs/DATA-EXPORT.md).
+Meals, water, favorites and personal foods are stored with SwiftData under a versioned schema (now version 3) with a migration plan. See [docs/SCHEMA.md](docs/SCHEMA.md) before changing any `@Model`. The JSON export format is in [docs/DATA-EXPORT.md](docs/DATA-EXPORT.md).
 
 ## Requirements
 

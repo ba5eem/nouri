@@ -6,8 +6,10 @@ import SwiftData
 struct FoodSearchResults: View {
     @Environment(FoodDatabase.self) private var database
     @Environment(\.modelContext) private var context
+    @Query(sort: \PersonalFood.name) private var personal: [PersonalFood]
     let query: String
     var onPick: (Food) -> Void
+    @State private var addingFood = false
 
     @State private var results: [PhraseResults] = []
     @State private var shownQuery = ""
@@ -32,6 +34,7 @@ struct FoodSearchResults: View {
             } else if !database.isLoaded {
                 ProgressView("Opening the pantry…").frame(maxWidth: .infinity)
             }
+            myFoods
             ForEach(results) { group in
                 VStack(alignment: .leading, spacing: Spacing.s) {
                     if results.count > 1 { SectionLabel(text: group.phrase) }
@@ -47,9 +50,35 @@ struct FoodSearchResults: View {
                     }
                 }
             }
+            if database.isLoaded && !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                Button { addingFood = true } label: {
+                    Label("Can’t find it? Add “\(query.trimmingCharacters(in: .whitespaces))” as my food", systemImage: "plus.square.dashed")
+                        .font(Typo.callout.weight(.semibold))
+                        .multilineTextAlignment(.leading)
+                }
+                .foregroundStyle(Palette.ink)
+                .padding(.top, Spacing.xs)
+            }
+        }
+        .sheet(isPresented: $addingFood) {
+            PersonalFoodEditor(initialName: query) { food in onPick(food) }
         }
         .task(id: TaskKey(query: query, loaded: database.isLoaded)) {
             await refresh()
+        }
+    }
+
+    /// Personal foods matching the query, above the USDA results (#72).
+    @ViewBuilder private var myFoods: some View {
+        let phrases = SearchIndex.phrases(in: query)
+        let matches = personal.filter { food in (phrases.isEmpty ? [query] : phrases).contains { food.matches($0) } }
+        if !matches.isEmpty {
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                SectionLabel(text: "My foods")
+                ForEach(matches.prefix(6)) { item in
+                    FoodRow(food: item.food) { onPick(item.food) }
+                }
+            }
         }
     }
 
@@ -176,7 +205,7 @@ struct FoodPickerSheet: View {
                 VStack(alignment: .leading, spacing: Spacing.l) {
                     SearchField(prompt: "What is it? e.g. banana", text: $query, focused: $focused)
                     if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                        let recents = MealLog.recentFoods(in: entries).compactMap { database.food(id: $0.foodID) }
+                        let recents = MealLog.recentFoods(in: entries).map { database.food(id: $0.foodID) ?? Food.snapshot(of: $0) }
                         if !recents.isEmpty {
                             SectionLabel(text: "Recently enjoyed")
                             ForEach(recents) { food in

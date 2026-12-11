@@ -7,6 +7,7 @@ be opened, and it never deletes the store.
 | Version | Since | Change |
 |---|---|---|
 | 1.0.0 | December 2026 | First versioned schema. `MealEntry`, `LoggedFood`, `UsageEvent`, including `MealEntry.dayKey`. |
+| 3.0.0 | December 2026 | Adds `FavoriteMeal`, `FavoriteFood` (#71) and `PersonalFood` (#72). Lightweight stage from 2.0.0. |
 | 2.0.0 | December 2026 | Adds `WaterSip` (id, at, dayKey, milliliters; issue #49). Lightweight stage from 1.0.0. The other models didn't change, so both versions list the same classes. |
 
 ## Changing a stored property

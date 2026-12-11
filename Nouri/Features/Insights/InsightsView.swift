@@ -54,6 +54,8 @@ struct InsightsView: View {
 
                     if !targets.isPersonal { ProfileBanner(action: onOpenProfile) }
 
+                    WeeklyNotesCard()
+
                     Picker("Period", selection: $span) {
                         ForEach(Span.allCases) { Text($0.rawValue).tag($0) }
                     }

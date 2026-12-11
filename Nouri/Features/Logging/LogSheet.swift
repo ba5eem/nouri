@@ -9,6 +9,7 @@ struct LogSheet: View {
     @Environment(\.modelContext) private var context
     @Environment(FoodDatabase.self) private var database
     @Query(sort: \MealEntry.loggedAt, order: .reverse) private var entries: [MealEntry]
+    @Query private var favorites: [FavoriteMeal]
 
     @State var meal: Meal
     let day: Date
@@ -26,6 +27,8 @@ struct LogSheet: View {
     @State private var choosing: DraftFood?
     @State private var editingID: UUID?
     @State private var confirmDiscard = false
+    @State private var usingFavorite: FavoriteMeal?
+    @State private var savingFavorite = false
     @FocusState private var searchFocused: Bool
 
     private var hasWork: Bool { !drafts.isEmpty || photo != nil || !note.isEmpty }
@@ -40,6 +43,7 @@ struct LogSheet: View {
                 ScrollView {
                     VStack(spacing: Spacing.l) {
                         if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                            favoritesRow
                             recentMeals
                             if let photo { photoCard(photo) } else { photoPrompt }
                             if !drafts.isEmpty { basket }
@@ -86,6 +90,17 @@ struct LogSheet: View {
                 Button("Keep editing", role: .cancel) {}
             }
             .photosPicker(isPresented: $showLibrary, selection: $photoItem, matching: .images)
+            .sheet(item: $usingFavorite) { favorite in
+                UseFavoriteSheet(favorite: favorite) { added in
+                    withAnimation(Motion.snappy) { drafts.append(contentsOf: added) }
+                    Haptics.drop(amount: 0.7)
+                    FavoriteStore.markUsed(favorite, context: context)
+                }
+            }
+            .sheet(isPresented: $savingFavorite) {
+                SaveFavoriteSheet(ingredients: FavoriteStore.ingredients(from: drafts),
+                                  suggestedName: note.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
             .sheet(item: $choosing) { draft in
                 NavigationStack {
                     PortionView(food: draft.food, portion: draft.portion, quantity: draft.quantity, meal: meal,
@@ -217,6 +232,15 @@ struct LogSheet: View {
             HStack {
                 SectionLabel(text: "On this \(meal.name.lowercased())")
                 PipCompanion(size: 34, cheer: drafts.count)
+                Spacer(minLength: 0)
+                Button { savingFavorite = true } label: {
+                    Label("Save as favorite", systemImage: "star")
+                        .labelStyle(.iconOnly)
+                        .font(.title3)
+                        .frame(width: 44, height: 44)
+                }
+                .foregroundStyle(meal.ink)
+                .accessibilityLabel("Save as favorite")
             }
             ForEach(drafts) { draft in
                 HStack(spacing: Spacing.m) {
@@ -264,6 +288,36 @@ struct LogSheet: View {
                 }
                 .font(Typo.callout.weight(.semibold))
                 .foregroundStyle(meal.ink)
+            }
+        }
+    }
+
+    /// Favorites and recipes (#71): pinned first. Tap to choose servings; the ingredients land in the basket.
+    @ViewBuilder private var favoritesRow: some View {
+        let list = FavoriteStore.ordered(favorites)
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                SectionLabel(text: "Favorites")
+                ScrollView(.horizontal) {
+                    HStack(spacing: Spacing.s) {
+                        ForEach(list.prefix(12)) { favorite in
+                            Button { usingFavorite = favorite } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: favorite.pinned ? "pin.fill" : "star.fill")
+                                        .font(.caption).foregroundStyle(meal.ink)
+                                    Text(favorite.name).font(Typo.headline).foregroundStyle(Palette.ink).lineLimit(1)
+                                }
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 44)
+                                .background(Capsule().fill(Palette.surface))
+                            }
+                            .buttonStyle(PressDownStyle())
+                            .accessibilityLabel("Add \(favorite.name)")
+                            .accessibilityHint("Choose how many servings")
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
             }
         }
     }
@@ -352,7 +406,8 @@ struct LogSheet: View {
     // MARK: Actions
 
     private func addDraft(from logged: LoggedFood) {
-        guard let food = database.food(id: logged.foodID) else { return }
+        // Personal foods and foods no longer in the list come back from the meal's own snapshot.
+        let food = database.food(id: logged.foodID) ?? Food.snapshot(of: logged)
         let portion = logged.isGrams ? Portion.gram
             : (food.portions.first { $0.label == logged.portionLabel } ?? Portion(label: logged.portionLabel, grams: logged.gramsPerUnit))
         withAnimation(Motion.snappy) {

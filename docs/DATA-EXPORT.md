@@ -1,11 +1,11 @@
-# Nouri JSON export (schema version 3)
+# Nouri JSON export (schema version 4)
 
 Me → Your data → "Export everything (JSON)" writes one file. It is made on the phone and only leaves it if you share it.
 
 ```jsonc
 {
   "app": "Nouri",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "exportedAt": "2026-12-07T10:00:00Z",       // ISO 8601
   "excluded": ["usage log", "settings password"],
   "profile": { ... },                          // every Profile field, as stored
@@ -36,10 +36,26 @@ Me → Your data → "Export everything (JSON)" writes one file. It is made on t
   "water": [                                   // each "I had water"
     { "date": "2026-12-07", "at": "2026-12-07T10:05:00Z" },
     { "date": "2026-12-07", "at": "2026-12-07T13:40:00Z", "milliliters": 250 }   // only when an amount was chosen
+  ],
+  "favorites": [                               // saved meals and recipes
+    { "name": "Fried rice", "pinned": true, "servings": 4, "createdAt": "…",
+      "ingredients": [ { "foodID": 56205000, "name": "Rice, white, cooked", "portion": "1 cup",
+                         "gramsPerUnit": 158, "quantity": 4, "per100g": { ... } } ] }
+  ],
+  "myFoods": [                                 // foods added from a label; amounts per serving
+    { "foodID": -48213, "name": "Ube bar", "group": "grains", "servingLabel": "1 bar", "servingGrams": 40,
+      "groupAmount": 1, "calories": 180, "saturatedFat": 2, "addedSugar": 8, "createdAt": "…" }
   ]
 }
 ```
 
 Not included: the on-device usage log (it holds no meal content) and the settings password.
 
-Version 2 had no `water` list. Version 1 (before December 2026) had only date, meal, loggedAt and foods.
+## Restoring
+
+Me → Your data → "Restore from a backup…" reads any version (1–4). It shows what's in the file, then adds it to the
+phone or, if chosen, replaces the meals and water first. Meals, foods (same food, portion, amount and time) and water
+already on the phone are skipped, so restoring the same file twice changes nothing. Favorites and My foods are merged
+by name. The profile is restored only if chosen; the settings password is never in a file.
+
+Version 3 had no `favorites` or `myFoods`. Version 2 had no `water` list. Version 1 (before December 2026) had only date, meal, loggedAt and foods.

@@ -2,9 +2,9 @@ import Foundation
 import SwiftData
 
 /// Exports everything the person logged as JSON, to keep or move elsewhere.
-/// Schema version 3 adds `water` (#49); version 2 (#23) is documented in docs/DATA-EXPORT.md. The on-device usage log is not included.
+/// Schema version 4 adds `favorites` and `myFoods` (#70–#72); 3 added `water` (#49); version 2 (#23) is documented in docs/DATA-EXPORT.md. The on-device usage log is not included.
 enum DataExport {
-    static let schemaVersion = 3
+    static let schemaVersion = 4
 
     struct ExportedFood: Codable {
         let foodID: Int
@@ -49,6 +49,37 @@ enum DataExport {
         let milliliters: Double?
     }
 
+    struct ExportedIngredient: Codable, Sendable {
+        let foodID: Int
+        let name: String
+        let portion: String
+        let gramsPerUnit: Double
+        let quantity: Double
+        let per100g: Nutrients
+    }
+
+    struct ExportedFavorite: Codable, Sendable {
+        let name: String
+        let pinned: Bool
+        let servings: Double
+        let createdAt: Date
+        let ingredients: [ExportedIngredient]
+    }
+
+    /// A food added from a label. Amounts are per serving.
+    struct ExportedPersonalFood: Codable, Sendable {
+        let foodID: Int
+        let name: String
+        let group: String
+        let servingLabel: String
+        let servingGrams: Double
+        let groupAmount: Double
+        let calories: Double
+        let saturatedFat: Double
+        let addedSugar: Double
+        let createdAt: Date
+    }
+
     struct Export: Codable {
         let app: String
         let schemaVersion: Int
@@ -57,9 +88,12 @@ enum DataExport {
         let profile: Profile
         let meals: [ExportedMeal]
         let water: [ExportedWater]
+        let favorites: [ExportedFavorite]
+        let myFoods: [ExportedPersonalFood]
     }
 
-    static func makeData(entries: [MealEntry], water: [WaterSip] = [], profile: Profile) throws -> Data {
+    static func makeData(entries: [MealEntry], water: [WaterSip] = [], favorites: [FavoriteMeal] = [],
+                         myFoods: [PersonalFood] = [], profile: Profile) throws -> Data {
         let meals = entries.sorted { ($0.dayKey, $0.meal.order) < ($1.dayKey, $1.meal.order) }.map { entry in
             ExportedMeal(
                 date: dateString(entry.dayKey),
@@ -82,16 +116,30 @@ enum DataExport {
         let splashes = water.sorted { $0.at < $1.at }.map { sip in
             ExportedWater(date: dateString(sip.dayKey), at: sip.at, milliliters: sip.milliliters > 0 ? sip.milliliters : nil)
         }
+        let savedFavorites = favorites.sorted { $0.createdAt < $1.createdAt }.map { f in
+            ExportedFavorite(name: f.name, pinned: f.pinned, servings: f.servings, createdAt: f.createdAt,
+                             ingredients: f.sortedFoods.map {
+                                 ExportedIngredient(foodID: $0.foodID, name: $0.name, portion: $0.portionLabel,
+                                                    gramsPerUnit: $0.gramsPerUnit, quantity: $0.quantity, per100g: $0.per100g)
+                             })
+        }
+        let savedFoods = myFoods.sorted { $0.createdAt < $1.createdAt }.map { f in
+            ExportedPersonalFood(foodID: f.foodID, name: f.name, group: f.groupRaw, servingLabel: f.servingLabel,
+                                 servingGrams: f.servingGrams, groupAmount: f.groupAmount, calories: f.calories,
+                                 saturatedFat: f.saturatedFat, addedSugar: f.addedSugar, createdAt: f.createdAt)
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         return try encoder.encode(Export(app: "Nouri", schemaVersion: schemaVersion, exportedAt: .now,
                                          excluded: ["usage log", "settings password"],
-                                         profile: profile, meals: meals, water: splashes))
+                                         profile: profile, meals: meals, water: splashes,
+                                         favorites: savedFavorites, myFoods: savedFoods))
     }
 
-    static func makeFile(entries: [MealEntry], water: [WaterSip] = [], profile: Profile) throws -> URL {
-        let data = try makeData(entries: entries, water: water, profile: profile)
+    static func makeFile(entries: [MealEntry], water: [WaterSip] = [], favorites: [FavoriteMeal] = [],
+                         myFoods: [PersonalFood] = [], profile: Profile) throws -> URL {
+        let data = try makeData(entries: entries, water: water, favorites: favorites, myFoods: myFoods, profile: profile)
         let stamp = Date.now.formatted(.iso8601.year().month().day())
         return try ExportFiles.write(data, named: "nouri-\(stamp).json")
     }

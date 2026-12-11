@@ -99,4 +99,8 @@ Status key:
 - The Diary shows the day's meals without a plate; the plate lives on Today.
 - Water is celebrated, not measured: tap the drop on Today (or a Diary day) for "I had water", long press to say how much if you like. The drop grows with each splash and pops into a small wave once there's been enough for the day (from the DRI for water, by age, sex and life stage); that amount is never shown. No goals or totals on screen. Optional "Water breaks" reminders tell a different joke each time.
 - Settings for comfort: week starts on (Match iPhone, Sunday, Monday) for the Diary and month grid; pause all reminders; water breaks 2, 4 or 6 a day within a chosen window; Pip daydreams on/off; haptics on/off; show water; Simpler Today (no usual chips or hints); and a gentle backup card in Me (after 30 days without an export, snoozed 14 days by "Not now", can be turned off). No notifications for backups.
+- Restore from a backup (Me → Your data): preview a Nouri export, add it or replace meals and water, duplicates skipped, profile optional.
+- Favorites and recipes: save the basket or a Diary meal as a favorite with a serving count; pin it; when used, choose servings had and adjust ingredients in the basket. Managed in Me → Favorites and recipes.
+- My foods: add a food from a package label (name, what it's mostly, serving, optional calories, saturated fat and added sugars). Shown first in search; managed in Me → My foods.
+- Insights → This week: at most two kind observations from the days logged in the last 7 days (none under 3 days), each opening the meals behind it. Never a missed target.
 - Follow `docs/DESIGN.md` for how things look. This file governs *what* the app must do.

@@ -18,6 +18,7 @@ struct EditMealSheet: View {
     @State private var tagging = false
     @State private var tagDrafts: [DraftFood] = []
     @State private var pendingMove: Meal?
+    @State private var savingFavorite = false
 
     enum CameraTarget: String, Identifiable { case meal, leftovers; var id: String { rawValue } }
 
@@ -49,6 +50,10 @@ struct EditMealSheet: View {
             }
             .keyboardDoneButton()
             .saveProblemAlert(inSheet: true)
+            .sheet(isPresented: $savingFavorite) {
+                SaveFavoriteSheet(ingredients: FavoriteStore.ingredients(from: entry.sortedFoods),
+                                  suggestedName: entry.note.components(separatedBy: "\n").first ?? "")
+            }
             .confirmationDialog(moveTitle, isPresented: Binding(get: { pendingMove != nil }, set: { if !$0 { pendingMove = nil } }),
                                 titleVisibility: .visible) {
                 if let meal = pendingMove, let target = occupant(of: meal) {
@@ -185,6 +190,11 @@ struct EditMealSheet: View {
                 onAddMore(entry.meal, entry.day)
             } label: {
                 Label("Add foods", systemImage: "plus")
+            }
+            if !entry.foods.isEmpty {
+                Button { savingFavorite = true } label: {
+                    Label("Save as favorite", systemImage: "star")
+                }
             }
         }
     }
