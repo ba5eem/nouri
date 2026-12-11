@@ -77,7 +77,7 @@ nav .btn{min-height:40px;padding:0 16px;font-size:14px}
 .vows{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:28px;list-style:none;margin:0;padding:0}
 .vows li{border-top:1.5px solid var(--line);padding-top:20px}
 .vows svg{width:40px;height:40px;margin-bottom:16px}
-.vows b{display:block;font:740 clamp(24px,2.4vw,32px)/1.05 var(--display);letter-spacing:-.02em;margin-bottom:8px}
+.vows b{display:block;font:740 clamp(21px,1.9vw,26px)/1.08 var(--display);overflow-wrap:break-word;hyphens:manual;letter-spacing:-.02em;margin-bottom:8px}
 .vows span{font-size:15px;color:var(--ink2)}
 
 /* chapters */
@@ -93,13 +93,15 @@ nav .btn{min-height:40px;padding:0 16px;font-size:14px}
 .ticks svg{width:20px;height:20px;margin-top:4px}
 .shots{position:relative;display:flex;justify-content:center;gap:0;padding-block:12px}
 .shots .phone{width:min(46%,280px)}
-.shots .phone+.phone{margin-left:-8%;margin-top:14%;transform:rotate(2deg)}
-.shots .phone:first-child:not(:only-child){transform:rotate(-2deg)}
+.shots.pair{gap:5%;align-items:flex-start}
+.shots.pair .phone{width:min(45%,270px)}
+.shots.pair .phone+.phone{margin-top:10%}
 .shots .solo{width:min(58%,320px)}
 .deco{position:absolute;width:clamp(60px,9vw,120px);height:auto;aspect-ratio:1;z-index:-0;pointer-events:none}
 .groups{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:6px}
+.chip{min-width:0;overflow-wrap:anywhere}
 .chip{background:var(--surface);border-radius:22px;padding:14px 8px 12px;text-align:center;font-size:14px;font-weight:650}
-.chip svg{width:40px;height:40px;margin:0 auto 8px}
+.chip svg{display:block;width:40px;height:40px;margin:0 auto 8px}
 .chip i{display:block;font-style:normal;font-weight:500;font-size:13px;color:var(--ink2)}
 .says{display:flex;flex-wrap:wrap;gap:10px}
 .bubble{background:var(--surface);border-radius:22px 22px 22px 6px;padding:12px 16px;font-weight:600;font-size:16px;box-shadow:0 1px 2px #2020200a,0 10px 20px -12px #20202030}
@@ -154,7 +156,7 @@ footer p{max-width:46em}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 
-@media (max-width:1000px){.vows{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:1000px){.vows{grid-template-columns:repeat(3,minmax(0,1fr))}.vows b{font-size:24px}}
 @media (max-width:860px){
 .hero .wrap,.ch .wrap,.evening .wrap,.science .wrap{grid-template-columns:minmax(0,1fr)}
 .ch.flip .copy{order:0}
@@ -239,3 +241,52 @@ nav a[aria-current=page]{color:var(--ink)}
 .cards{grid-template-columns:minmax(0,1fr)}
 }
 @media print{nav,.menu,footer .ctas,.hills{display:none}body{background:#fff}}
+
+/* how it was built */
+.nerd .prose{max-width:none}
+.nerd .prose>p,.nerd .prose>ul{max-width:42em}
+.spec{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px}
+.spec div{background:var(--surface);border-radius:22px;padding:20px 20px 18px}
+.spec b{display:block;font:760 clamp(30px,3.2vw,42px)/1 var(--display);letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin-bottom:10px}
+.spec span{font-size:14px;color:var(--ink2);line-height:1.45;display:block}
+.log{list-style:none;margin:8px 0 0;padding:0;position:relative}
+.log::before{content:"";position:absolute;left:112px;top:10px;bottom:10px;width:2px;background:var(--line)}
+.log li{display:grid;grid-template-columns:96px 72px minmax(0,1fr);gap:16px;padding:14px 0;align-items:start}
+.log time{font-weight:650;font-size:15px;padding-top:3px;white-space:nowrap}
+.log code{justify-self:start;font:600 13px/1 ui-monospace,"SF Mono",Menlo,Consolas,monospace;background:var(--ink);color:var(--bg);border-radius:8px;padding:6px 8px;position:relative;z-index:1}
+.prose .log h3{font-size:20px;margin:0 0 4px}
+.log p{font-size:16px;color:var(--ink2);max-width:40em}
+.rules{list-style:none;padding:0;display:grid;gap:12px}
+.rules li{padding-left:18px;border-left:3px solid var(--sky)}
+.code{margin:28px 0 0;background:#202020;color:#F7F2E6;border-radius:22px;overflow:hidden;max-width:52em}
+.code figcaption{font:500 13px/1 ui-monospace,"SF Mono",Menlo,Consolas,monospace;padding:14px 20px;color:#BDB6A8;border-bottom:1px solid #F7F2E61f}
+.code pre{margin:0;padding:18px 20px 20px;font:14px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace;overflow-x:auto}
+.code i{font-style:normal;color:#A8BF8A}
+.code b{font-weight:600;color:#F296BD}
+.code u{text-decoration:none;color:#99B7F5}
+.code s{text-decoration:none;color:#FFCB7C}
+table.vs{width:100%;border-collapse:collapse;margin-top:20px;background:var(--surface);border-radius:22px;overflow:hidden;font-size:16px}
+.vs th,.vs td{text-align:left;padding:14px 18px;border-bottom:1px solid var(--line);vertical-align:top}
+.vs thead th{font:700 17px/1.2 var(--display);background:color-mix(in srgb,var(--sky) 30%,var(--surface))}
+.vs tbody th{font-weight:650;white-space:nowrap}
+.vs td:last-child{font-weight:600}
+.vs tr:last-child th,.vs tr:last-child td{border-bottom:0}
+.small{font-size:14px;color:var(--ink2);margin-top:14px}
+.feat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:8px}
+.feat svg{width:40px;height:40px;display:block;margin-bottom:10px}
+.prose .feat h3{font-size:20px;margin:0 0 8px}
+.feat ul{padding-left:1.1em;margin:0;font-size:15px;color:var(--ink2)}
+.feat li+li{margin-top:5px}
+.stack{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:22px 28px;margin-top:8px}
+.prose .stack h3{font-size:18px;margin:0 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips span{font:500 13px/1 ui-monospace,"SF Mono",Menlo,Consolas,monospace;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:8px 12px}
+@media (max-width:1100px){.spec{grid-template-columns:repeat(2,minmax(0,1fr))}.feat{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){
+.spec,.feat{grid-template-columns:minmax(0,1fr)}
+.log::before{display:none}
+.log li{grid-template-columns:auto minmax(0,1fr);gap:6px 12px}
+.log li>div{grid-column:1/-1}
+.vs th,.vs td{padding:10px 12px}
+.vs tbody th{white-space:normal}
+}
