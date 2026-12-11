@@ -11,14 +11,22 @@ enum NouriSchemaV1: VersionedSchema {
     static var models: [any PersistentModel.Type] { [MealEntry.self, LoggedFood.self, UsageEvent.self] }
 }
 
+/// Version 2 adds `WaterSip` (issue #49). The other models are unchanged, so both versions share their classes.
+enum NouriSchemaV2: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(2, 0, 0) }
+    static var models: [any PersistentModel.Type] { [MealEntry.self, LoggedFood.self, UsageEvent.self, WaterSip.self] }
+}
+
 enum NouriMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [NouriSchemaV1.self] }
-    static var stages: [MigrationStage] { [] }
+    static var schemas: [any VersionedSchema.Type] { [NouriSchemaV1.self, NouriSchemaV2.self] }
+    static var stages: [MigrationStage] {
+        [.lightweight(fromVersion: NouriSchemaV1.self, toVersion: NouriSchemaV2.self)]
+    }
 }
 
 enum NouriStore {
     /// The current schema; the container is always opened with the migration plan.
-    static var schema: Schema { Schema(versionedSchema: NouriSchemaV1.self) }
+    static var schema: Schema { Schema(versionedSchema: NouriSchemaV2.self) }
 
     static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)

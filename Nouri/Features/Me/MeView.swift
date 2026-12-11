@@ -6,6 +6,7 @@ struct MeView: View {
     @Environment(ProfileStore.self) private var store
     @Environment(\.modelContext) private var context
     @Query private var entries: [MealEntry]
+    @Query private var waterSips: [WaterSip]
 
     @State private var pdfURL: URL?
     @State private var jsonURL: URL?
@@ -273,7 +274,7 @@ struct MeView: View {
                 }
             }
             Section {
-                NavigationLink("Meal reminders") { RemindersView() }
+                NavigationLink("Meal and water reminders") { RemindersView() }
             }
             Section {
                 LabeledContent("Meal photos", value: photoSummary)
@@ -309,7 +310,7 @@ struct MeView: View {
                 ShareLink(item: pdfURL) { Label("Share PDF", systemImage: "square.and.arrow.up") }
             }
             Button {
-                jsonURL = try? DataExport.makeFile(entries: entries, profile: store.profile)
+                jsonURL = try? DataExport.makeFile(entries: entries, water: waterSips, profile: store.profile)
                 UsageLog.shared.record(.export, "json")
             } label: {
                 Label("Export everything (JSON)", systemImage: "curlybraces")
@@ -333,6 +334,7 @@ struct MeView: View {
 
     private func eraseAll() {
         for entry in entries { context.delete(entry) }
+        for sip in waterSips { context.delete(sip) }
         guard MealLog.save(context) else { return }
         // Exported copies made in the app go too, along with their share buttons (#24).
         pdfURL = nil
@@ -387,7 +389,9 @@ struct RemindersView: View {
     @State private var permission: ReminderScheduler.Permission = .notAsked
     @State private var failed: [Meal] = []
 
-    private var anyEnabled: Bool { Meal.allCases.contains { store.profile.reminder(for: $0).enabled } }
+    private var anyEnabled: Bool {
+        store.profile.waterReminders || Meal.allCases.contains { store.profile.reminder(for: $0).enabled }
+    }
 
     var body: some View {
         Form {
@@ -411,6 +415,24 @@ struct RemindersView: View {
                 ReminderRow(meal: meal, allowed: permission != .denied, onPermission: { permission = $0 })
             }
             Section {
+                Toggle(isOn: Binding(get: { store.profile.waterReminders && permission != .denied }, set: { on in
+                    guard on else { store.profile.waterReminders = false; return }
+                    Task { @MainActor in
+                        if await ReminderScheduler.requestPermission() {
+                            permission = .allowed
+                            store.profile.waterReminders = true
+                        } else {
+                            permission = .denied
+                            Haptics.warning()
+                        }
+                    }
+                })) {
+                    Label("Water breaks", systemImage: "drop.fill")
+                }
+            } footer: {
+                Text("Silly little water nudges mid-morning, at lunch, mid-afternoon and early evening, each with a different joke.")
+            }
+            Section {
             } footer: {
                 Text("Gentle nudges only. Reminders arrive even when Nouri is closed, and never count missed meals.")
             }
@@ -426,6 +448,9 @@ struct RemindersView: View {
         }
         .onChange(of: store.profile.reminders) { _, _ in
             Task { failed = await ReminderScheduler.reschedule(for: store.profile) }
+        }
+        .onChange(of: store.profile.waterReminders) { _, on in
+            Task { await ReminderScheduler.scheduleWater(on: on) }
         }
     }
 

@@ -158,6 +158,8 @@ struct Profile: Codable, Equatable, Sendable {
     var pipCharacter: PipCharacter = .puff
     var pipColor: PipColor = .butter
     var reminders: [String: Reminder] = [:]
+    /// Playful water nudges a few times a day (issue #49). Off by default.
+    var waterReminders: Bool = false
     var appearance: Appearance = .light
     /// "Hide screens": the Portion Summary (Insights) and Videos (Learn).
     var showInsights: Bool = true
@@ -178,7 +180,7 @@ struct Profile: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case sex, age, heightCm, weightKg, activity, plan, lifeStage, trimester, breastfeedingStage, weightGoal, units
-        case pipEnabled, pipCharacter, pipColor, reminders, appearance, showInsights, showLearn, photoRetentionDays, autoRemoveOldPhotos
+        case pipEnabled, pipCharacter, pipColor, reminders, waterReminders, appearance, showInsights, showLearn, photoRetentionDays, autoRemoveOldPhotos
     }
 
     /// Every field is optional when reading, so adding settings never wipes a saved profile.
@@ -200,6 +202,7 @@ struct Profile: Codable, Equatable, Sendable {
         pipCharacter = (try? c.decodeIfPresent(PipCharacter.self, forKey: .pipCharacter)) ?? d.pipCharacter
         pipColor = (try? c.decodeIfPresent(PipColor.self, forKey: .pipColor)) ?? d.pipColor
         reminders = (try? c.decodeIfPresent([String: Reminder].self, forKey: .reminders)) ?? d.reminders
+        waterReminders = (try? c.decodeIfPresent(Bool.self, forKey: .waterReminders)) ?? d.waterReminders
         appearance = (try? c.decodeIfPresent(Appearance.self, forKey: .appearance)) ?? d.appearance
         showInsights = (try? c.decodeIfPresent(Bool.self, forKey: .showInsights)) ?? d.showInsights
         showLearn = (try? c.decodeIfPresent(Bool.self, forKey: .showLearn)) ?? d.showLearn

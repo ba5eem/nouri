@@ -97,4 +97,5 @@ Status key:
 - Never shame: no streaks, no red failure states, and Pip is never sad.
 - Pip is for fun: tap Pip for a kind little line, Pip sometimes daydreams about a food, and Me → Look and feel picks Pip's character and color. Pip never comments on amounts.
 - The Diary shows the day's meals without a plate; the plate lives on Today.
+- Water is celebrated, not measured: tap the drop on Today (or a Diary day) for "I had water", long press to say how much if you like. No goals or totals. Optional "Water breaks" reminders tell a different joke each time.
 - Follow `docs/DESIGN.md` for how things look. This file governs *what* the app must do.

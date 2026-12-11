@@ -251,9 +251,27 @@ struct DiaryView: View {
                         .accessibilityLabel("Add \(meal.name)")
                     }
                 }
+                waterRow
             }
             .padding(.horizontal, Spacing.screen)
         }
+    }
+
+    /// Water for the selected day: tap the drop if you had some, long press to say how much (issue #49).
+    private var waterRow: some View {
+        HStack(spacing: Spacing.m) {
+            WaterButton(day: selectedDay)
+                .id(CivilDay.key(for: selectedDay))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Water").font(Typo.headline).foregroundStyle(Palette.ink)
+                Text("Tap the drop if you had some").font(Typo.caption).foregroundStyle(Palette.ink2)
+            }
+            .accessibilityHidden(true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Spacing.s)
+        .padding(.vertical, 2)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(hex: 0x7FC4EC).opacity(0.18)))
     }
 }
 

@@ -7,11 +7,14 @@ be opened, and it never deletes the store.
 | Version | Since | Change |
 |---|---|---|
 | 1.0.0 | December 2026 | First versioned schema. `MealEntry`, `LoggedFood`, `UsageEvent`, including `MealEntry.dayKey`. |
+| 2.0.0 | December 2026 | Adds `WaterSip` (id, at, dayKey, milliliters; issue #49). Lightweight stage from 1.0.0. The other models didn't change, so both versions list the same classes. |
 
 ## Changing a stored property
 
 Any change to an `@Model` class's stored properties (add, remove, rename, change type) needs a new version.
 `SchemaFingerprintTests` fails until you do it.
+
+When a version only *adds* a model, the unchanged classes can stay shared between versions (as in 2.0.0).
 
 1. **Freeze the old version.** Copy the current model classes, unchanged, into `NouriSchemaV1` as nested types
    (`extension NouriSchemaV1 { @Model final class MealEntry { … } }`) and list those nested types in its `models`.

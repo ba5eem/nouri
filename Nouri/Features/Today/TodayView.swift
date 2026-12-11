@@ -95,6 +95,14 @@ struct TodayView: View {
     // MARK: Pieces
 
     private var header: some View {
+        HStack(alignment: .center, spacing: Spacing.m) {
+            greetingText
+            WaterButton()
+        }
+        .padding(.horizontal, Spacing.screen)
+    }
+
+    private var greetingText: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(now.formatted(.dateTime.weekday(.wide))), \(now.formatted(date: .omitted, time: .shortened))")
                 .font(Typo.callout)
@@ -107,7 +115,6 @@ struct TodayView: View {
                 .accessibilityAddTraits(.isHeader)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Spacing.screen)
     }
 
     @ViewBuilder private var limitNote: some View {

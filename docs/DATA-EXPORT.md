@@ -1,11 +1,11 @@
-# Nouri JSON export (schema version 2)
+# Nouri JSON export (schema version 3)
 
 Me → Your data → "Export everything (JSON)" writes one file. It is made on the phone and only leaves it if you share it.
 
 ```jsonc
 {
   "app": "Nouri",
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "exportedAt": "2026-12-07T10:00:00Z",       // ISO 8601
   "excluded": ["usage log", "settings password"],
   "profile": { ... },                          // every Profile field, as stored
@@ -32,10 +32,14 @@ Me → Your data → "Export everything (JSON)" writes one file. It is made on t
         }
       ]
     }
+  ],
+  "water": [                                   // each "I had water"
+    { "date": "2026-12-07", "at": "2026-12-07T10:05:00Z" },
+    { "date": "2026-12-07", "at": "2026-12-07T13:40:00Z", "milliliters": 250 }   // only when an amount was chosen
   ]
 }
 ```
 
 Not included: the on-device usage log (it holds no meal content) and the settings password.
 
-Version 1 (before December 2026) had only date, meal, loggedAt and foods.
+Version 2 had no `water` list. Version 1 (before December 2026) had only date, meal, loggedAt and foods.

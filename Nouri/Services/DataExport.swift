@@ -2,9 +2,9 @@ import Foundation
 import SwiftData
 
 /// Exports everything the person logged as JSON, to keep or move elsewhere.
-/// Schema version 2 (#23) is documented in docs/DATA-EXPORT.md. The on-device usage log is not included.
+/// Schema version 3 adds `water` (#49); version 2 (#23) is documented in docs/DATA-EXPORT.md. The on-device usage log is not included.
 enum DataExport {
-    static let schemaVersion = 2
+    static let schemaVersion = 3
 
     struct ExportedFood: Codable {
         let foodID: Int
@@ -41,6 +41,14 @@ enum DataExport {
         let foods: [ExportedFood]
     }
 
+    struct ExportedWater: Codable {
+        /// Calendar date, yyyy-MM-dd.
+        let date: String
+        let at: Date
+        /// Only when the person said how much.
+        let milliliters: Double?
+    }
+
     struct Export: Codable {
         let app: String
         let schemaVersion: Int
@@ -48,9 +56,10 @@ enum DataExport {
         let excluded: [String]
         let profile: Profile
         let meals: [ExportedMeal]
+        let water: [ExportedWater]
     }
 
-    static func makeData(entries: [MealEntry], profile: Profile) throws -> Data {
+    static func makeData(entries: [MealEntry], water: [WaterSip] = [], profile: Profile) throws -> Data {
         let meals = entries.sorted { ($0.dayKey, $0.meal.order) < ($1.dayKey, $1.meal.order) }.map { entry in
             ExportedMeal(
                 date: dateString(entry.dayKey),
@@ -70,16 +79,19 @@ enum DataExport {
                                  per100g: food.per100g, nutrients: food.nutrients)
                 })
         }
+        let splashes = water.sorted { $0.at < $1.at }.map { sip in
+            ExportedWater(date: dateString(sip.dayKey), at: sip.at, milliliters: sip.milliliters > 0 ? sip.milliliters : nil)
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         return try encoder.encode(Export(app: "Nouri", schemaVersion: schemaVersion, exportedAt: .now,
                                          excluded: ["usage log", "settings password"],
-                                         profile: profile, meals: meals))
+                                         profile: profile, meals: meals, water: splashes))
     }
 
-    static func makeFile(entries: [MealEntry], profile: Profile) throws -> URL {
-        let data = try makeData(entries: entries, profile: profile)
+    static func makeFile(entries: [MealEntry], water: [WaterSip] = [], profile: Profile) throws -> URL {
+        let data = try makeData(entries: entries, water: water, profile: profile)
         let stamp = Date.now.formatted(.iso8601.year().month().day())
         return try ExportFiles.write(data, named: "nouri-\(stamp).json")
     }

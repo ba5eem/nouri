@@ -47,6 +47,10 @@ struct NouriApp: App {
             case .active:
                 if store.container == nil { store.open() }
                 UsageLog.shared.startSession()
+                // Roll the week of water nudges forward, with fresh jokes.
+                if profileStore.profile.waterReminders {
+                    Task { await ReminderScheduler.scheduleWater(on: true) }
+                }
             case .background: UsageLog.shared.endSession()
             default: break
             }

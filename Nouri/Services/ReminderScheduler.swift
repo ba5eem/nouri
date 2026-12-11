@@ -50,7 +50,63 @@ enum ReminderScheduler {
                 failed.append(meal)
             }
         }
+        await scheduleWater(on: profile.waterReminders)
         return failed
+    }
+
+    // MARK: Water (issue #49)
+
+    /// Times of day for a water nudge.
+    static let waterTimes: [(hour: Int, minute: Int)] = [(10, 0), (12, 30), (15, 0), (17, 30)]
+    /// How many days ahead are scheduled. Each opening of the app rolls this forward with fresh lines.
+    static let waterDays = 7
+
+    static let waterLines = [
+        "Your cells called. They’d love a splash. 💧",
+        "Water you waiting for? 💧",
+        "Plants drink water. You’re basically a fancy plant. 🌱",
+        "Pip just did a cannonball. Your turn? A glass counts. 🐳",
+        "Hydration station, next stop: you. 🚂",
+        "Sip happens. Make it water.",
+        "Your water bottle says it misses you.",
+        "Small sip, big hero energy. 🦸",
+        "Splash o’clock! 🌊",
+        "Stay cool, stay wavy. 🌊",
+        "A glass of water walks into a bar. The bar is you. Cheers!",
+        "Fun fact: water is the original refreshing personality.",
+        "Psst. The faucet is feeling ignored.",
+        "Be like a fish: wet and fabulous. 🐟"
+    ]
+
+    static func waterIdentifier(day: Int, slot: Int) -> String { "nouri.water.\(day).\(slot)" }
+
+    static var allWaterIdentifiers: [String] {
+        (0..<waterDays).flatMap { day in waterTimes.indices.map { waterIdentifier(day: day, slot: $0) } }
+    }
+
+    /// Replaces the water nudges: one-off notifications for the next week, each with a random line.
+    static func scheduleWater(on: Bool, from now: Date = .now) async {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: allWaterIdentifiers)
+        guard on else { return }
+        let calendar = Calendar.current
+        var lines = waterLines.shuffled()
+        for day in 0..<waterDays {
+            guard let date = calendar.date(byAdding: .day, value: day, to: calendar.startOfDay(for: now)) else { continue }
+            for (slot, time) in waterTimes.enumerated() {
+                guard let fire = calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: date),
+                      fire > now else { continue }
+                if lines.isEmpty { lines = waterLines.shuffled() }
+                let content = UNMutableNotificationContent()
+                content.title = "Water break"
+                content.body = lines.removeLast()
+                content.sound = .default
+                let comps = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+                let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+                try? await center.add(UNNotificationRequest(identifier: waterIdentifier(day: day, slot: slot),
+                                                            content: content, trigger: trigger))
+            }
+        }
     }
 
     /// Fire-and-forget version for places that only need the schedule refreshed (erase, launch).

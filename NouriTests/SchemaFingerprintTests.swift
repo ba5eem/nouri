@@ -13,6 +13,19 @@ final class SchemaFingerprintTests: XCTestCase {
         "UsageEvent": ["date", "name", "detail"]
     ]
 
+    private var expectedV2: [String: Set<String>] {
+        expectedV1.merging(["WaterSip": ["id", "at", "dayKey", "milliliters"]]) { a, _ in a }
+    }
+
+    func testCurrentModelsMatchSchemaV2() {
+        let schema = Schema(versionedSchema: NouriSchemaV2.self)
+        var actual: [String: Set<String>] = [:]
+        for entity in schema.entities {
+            actual[entity.name] = Set(entity.properties.map(\.name))
+        }
+        XCTAssertEqual(actual, expectedV2)
+    }
+
     func testCurrentModelsMatchSchemaV1() {
         let schema = Schema(versionedSchema: NouriSchemaV1.self)
         var actual: [String: Set<String>] = [:]
@@ -23,7 +36,8 @@ final class SchemaFingerprintTests: XCTestCase {
     }
 
     func testMigrationPlanEndsAtCurrentVersion() {
-        XCTAssertEqual(NouriMigrationPlan.schemas.last?.versionIdentifier, NouriSchemaV1.versionIdentifier)
+        XCTAssertEqual(NouriMigrationPlan.schemas.last?.versionIdentifier, NouriSchemaV2.versionIdentifier)
+        XCTAssertEqual(NouriStore.schema.entities.count, NouriSchemaV2.models.count)
     }
 
     @MainActor
@@ -49,10 +63,34 @@ final class SchemaFingerprintTests: XCTestCase {
             legacy.mainContext.insert(entry)
             try legacy.mainContext.save()
         }
-        let schema = Schema(versionedSchema: NouriSchemaV1.self)
+        let schema = NouriStore.schema
         let reopened = try ModelContainer(for: schema, migrationPlan: NouriMigrationPlan.self,
                                           configurations: ModelConfiguration(schema: schema, url: url))
         let entries = try reopened.mainContext.fetch(FetchDescriptor<MealEntry>())
         XCTAssertEqual(entries.map(\.note), ["kept"])
+    }
+
+    /// A version 1 store (before water) migrates to version 2: meals kept, water can be added.
+    @MainActor
+    func testVersion1StoreMigratesToVersion2() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).store")
+        defer {
+            for suffix in ["", "-shm", "-wal"] { try? FileManager.default.removeItem(atPath: url.path + suffix) }
+        }
+        do {
+            let v1 = Schema(versionedSchema: NouriSchemaV1.self)
+            let old = try ModelContainer(for: v1, configurations: ModelConfiguration(schema: v1, url: url))
+            let entry = MealEntry(day: .now, meal: .lunch)
+            entry.note = "before water"
+            old.mainContext.insert(entry)
+            try old.mainContext.save()
+        }
+        let schema = NouriStore.schema
+        let reopened = try ModelContainer(for: schema, migrationPlan: NouriMigrationPlan.self,
+                                          configurations: ModelConfiguration(schema: schema, url: url))
+        XCTAssertEqual(try reopened.mainContext.fetch(FetchDescriptor<MealEntry>()).map(\.note), ["before water"])
+        reopened.mainContext.insert(WaterSip())
+        XCTAssertNoThrow(try reopened.mainContext.save())
+        XCTAssertEqual(try reopened.mainContext.fetchCount(FetchDescriptor<WaterSip>()), 1)
     }
 }

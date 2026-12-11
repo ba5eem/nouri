@@ -106,9 +106,15 @@ final class PersistenceTests: XCTestCase {
     func testJSONExportKeepsPhotoOnlyAndSkippedMeals() throws {
         XCTAssertTrue(MealLog.logPhotoOnly(photo: Data([5, 6]), note: "Picnic", itemCount: 4, meal: .lunch, day: .now, context: context))
         XCTAssertTrue(MealLog.skip(.breakfast, day: .now, context: context))
-        let data = try DataExport.makeData(entries: allEntries(), profile: Profile())
+        XCTAssertNotNil(WaterLog.add(context: context))
+        XCTAssertNotNil(WaterLog.add(.glass, context: context))
+        let water = (try? context.fetch(FetchDescriptor<WaterSip>())) ?? []
+        let data = try DataExport.makeData(entries: allEntries(), water: water, profile: Profile())
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(json["schemaVersion"] as? Int, 2)
+        XCTAssertEqual(json["schemaVersion"] as? Int, 3)
+        let splashes = try XCTUnwrap(json["water"] as? [[String: Any]])
+        XCTAssertEqual(splashes.count, 2)
+        XCTAssertEqual(splashes.compactMap { $0["milliliters"] as? Double }, [250])
         let meals = try XCTUnwrap(json["meals"] as? [[String: Any]])
         let lunch = try XCTUnwrap(meals.first { $0["meal"] as? String == "lunch" })
         XCTAssertEqual(lunch["note"] as? String, "Picnic")
@@ -116,6 +122,60 @@ final class PersistenceTests: XCTestCase {
         XCTAssertEqual(lunch["photoJPEG"] as? String, Data([5, 6]).base64EncodedString())
         let breakfast = try XCTUnwrap(meals.first { $0["meal"] as? String == "breakfast" })
         XCTAssertEqual(breakfast["skipped"] as? Bool, true)
+    }
+}
+
+/// Water (#49): a tap is enough, an amount is optional, and a splash can be taken back.
+@MainActor
+final class WaterTests: XCTestCase {
+    private var container: ModelContainer!
+    private var context: ModelContext { container.mainContext }
+
+    override func setUp() async throws {
+        container = try NouriStore.makeContainer(inMemory: true)
+    }
+
+    private func all() -> [WaterSip] { (try? context.fetch(FetchDescriptor<WaterSip>())) ?? [] }
+
+    func testTapNeedsNoAmount() throws {
+        let sip = try XCTUnwrap(WaterLog.add(context: context))
+        XCTAssertEqual(sip.milliliters, 0)
+        XCTAssertEqual(sip.dayKey, CivilDay.key(for: .now))
+    }
+
+    func testLongPressAmount() throws {
+        let sip = try XCTUnwrap(WaterLog.add(.bottle, context: context))
+        XCTAssertEqual(sip.milliliters, 500)
+    }
+
+    func testTakeBackRemovesOnlyTheLatestOfThatDay() throws {
+        let yesterday = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -1, to: .now))
+        WaterLog.add(at: yesterday, context: context)
+        WaterLog.add(at: Date.now.addingTimeInterval(-60), context: context)
+        let latest = try XCTUnwrap(WaterLog.add(.glass, context: context))
+        let today = CivilDay.key(for: .now)
+        XCTAssertTrue(WaterLog.removeLast(on: today, from: all(), context: context))
+        let left = all()
+        XCTAssertEqual(left.count, 2)
+        XCTAssertFalse(left.contains { $0.id == latest.id })
+        XCTAssertEqual(WaterLog.sips(on: today, in: left).count, 1)
+    }
+
+    func testTakeBackOnEmptyDayDoesNothing() {
+        XCTAssertFalse(WaterLog.removeLast(on: CivilDay.key(for: .now), from: all(), context: context))
+    }
+
+    func testAmountLabels() {
+        XCTAssertEqual(WaterAmount.format(250, units: .metric), "250 ml")
+        XCTAssertEqual(WaterAmount.format(1000, units: .metric), "1 L")
+        XCTAssertEqual(WaterAmount.format(250, units: .imperial), "8 oz")
+    }
+
+    func testWaterReminderSlotsFitTheNotificationLimit() {
+        let ids = ReminderScheduler.allWaterIdentifiers
+        XCTAssertEqual(Set(ids).count, ids.count)
+        XCTAssertLessThanOrEqual(ids.count + Meal.allCases.count, 64, "iOS keeps at most 64 pending notifications")
+        XCTAssertFalse(ReminderScheduler.waterLines.isEmpty)
     }
 }
 
