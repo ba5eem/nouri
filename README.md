@@ -75,6 +75,10 @@ Nouri is free, has no ads, collects no data and tracks nothing. See [docs/PRIVAC
 
 Designed and built by Cyclebyte LLC: [nouri.cyclebyte.dev/about](https://nouri.cyclebyte.dev/about). If you like this app, get in touch; we can build something for you.
 
+## Website
+
+[nouri.cyclebyte.dev](https://nouri.cyclebyte.dev) lives in `website/`: static HTML and CSS deployed to Azure Static Web Apps by `.github/workflows/website.yml`. See `website/README.md`.
+
 ## License
 
 [MIT](LICENSE) © 2026 Cyclebyte LLC. The Bricolage Grotesque font keeps its SIL Open Font License, and the USDA FNDDS data is public domain.

@@ -1,0 +1,55 @@
+name: Website
+
+# Deploys website/ (plain HTML and CSS, no build step) to Azure Static Web Apps.
+# Needs the repository secret AZURE_STATIC_WEB_APPS_API_TOKEN: the deployment token
+# from the Static Web App's Overview page in the Azure portal ("Manage deployment token").
+on:
+  push:
+    branches: [main]
+    paths: ['website/**', '.github/workflows/website.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: website
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the site
+        run: |
+          python3 -m json.tool website/staticwebapp.config.json > /dev/null
+          for f in website/index.html website/about/index.html website/privacy/index.html website/terms/index.html website/support/index.html website/404.html; do
+            test -s "$f" || { echo "::error::$f is missing"; exit 1; }
+          done
+
+      - name: Check for the deployment token
+        id: token
+        env:
+          TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::warning::AZURE_STATIC_WEB_APPS_API_TOKEN is not set, so the site was not deployed."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy to Azure Static Web Apps
+        if: steps.token.outputs.present == 'true'
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          app_location: website
+          api_location: ''
+          output_location: ''
+          skip_app_build: true
+          skip_api_build: true
