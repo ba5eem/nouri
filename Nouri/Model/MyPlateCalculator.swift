@@ -124,8 +124,6 @@ enum MyPlateCalculator {
               ProfileLimits.age.contains(Double(age)),
               ProfileLimits.heightCm.contains(heightCm),
               ProfileLimits.weightKg.contains(weightKg) else { return .fallback }
-        // Under 3 the original app used general amounts; kept.
-        guard age >= 3 else { return .fallback }
 
         let female = sex == .female
         let estimate: Double?
@@ -269,13 +267,14 @@ enum MyPlateCalculator {
 
 /// Valid ranges for profile values. Out-of-range or legacy values fall back to general amounts.
 enum ProfileLimits {
-    static let age: ClosedRange<Double> = 1...120
+    /// Nouri is for adults 18 and older (#117). Younger ages saved before fall back to general amounts.
+    static let age: ClosedRange<Double> = 18...120
     static let heightCm: ClosedRange<Double> = 50...250
     static let weightKg: ClosedRange<Double> = 10...350
 
-    /// Life stage that applies: only for a female profile aged 9–60.
+    /// Life stage that applies: only for a female profile aged 18–60.
     static func effectiveLifeStage(_ profile: Profile) -> LifeStage {
-        guard profile.sex == .female, let age = profile.age, (9...60).contains(age) else { return .none }
+        guard profile.sex == .female, let age = profile.age, (18...60).contains(age) else { return .none }
         return profile.lifeStage
     }
 }

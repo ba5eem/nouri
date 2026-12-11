@@ -16,8 +16,11 @@ final class MyPlateCalculatorTests: XCTestCase {
         XCTAssertEqual(MyPlateCalculator.targets(for: Profile()), .fallback)
     }
 
-    func testUnderThreeUsesDefaults() {
+    func testUnder18UsesDefaults() {
+        // Nouri is for adults 18 and older (#117).
         XCTAssertEqual(MyPlateCalculator.targets(for: profile(.female, age: 2, cm: 85, kg: 12)), .fallback)
+        XCTAssertEqual(MyPlateCalculator.targets(for: profile(.male, age: 17, cm: 175, kg: 68)), .fallback)
+        XCTAssertNotEqual(MyPlateCalculator.targets(for: profile(.male, age: 18, cm: 175, kg: 68)), .fallback)
     }
 
     func testAdultFemaleLowActive() {
@@ -73,18 +76,6 @@ final class MyPlateCalculatorTests: XCTestCase {
         XCTAssertEqual(MyPlateCalculator.targets(for: p).calories, 1000)
     }
 
-    func testTeenBoyUsesBoysEquation() {
-        // DRI: 88.5 − 61.9·14 + 1.13·(26.7·55 + 903·1.65) + 25 = 2589.9
-        XCTAssertEqual(MyPlateCalculator.targets(for: profile(.male, age: 14, cm: 165, kg: 55)).calories, 2590)
-    }
-
-    func testYoungGirlActive() {
-        // DRI 2005: 135.3 − 30.8·6 + 1.31·(10·20 + 934·1.15) + 20 = 1639.6 (active)
-        XCTAssertEqual(MyPlateCalculator.targets(for: profile(.female, age: 6, cm: 115, kg: 20, activity: .moreThan60)).calories, 1640)
-        // 135.3 − 30.8·6 + 1.56·(10·20 + 934·1.15) + 20 = 1958.1 (very active)
-        XCTAssertEqual(MyPlateCalculator.targets(for: profile(.female, age: 6, cm: 115, kg: 20, activity: .veryActive)).calories, 1958)
-    }
-
     func testPregnancyIgnoredForMaleProfile() {
         // A saved profile that switched to male keeps no hidden pregnancy adjustment (#35).
         var p = profile(.male, age: 30, cm: 165, kg: 60)
@@ -113,11 +104,8 @@ final class MyPlateCalculatorTests: XCTestCase {
     }
 
     func testReferenceValuesAtAgeBoundaries() {
-        // Ages 3–18 from the IOM DRI (2005) EER equations; 19 and up from the 2023 DRI equations.
+        // Age 18 from the IOM DRI (2005) EER equations; 19 and up from the 2023 DRI equations.
         let fixtures: [(Sex, Int, Double, Double, Activity, Int)] = [
-            (.female, 3, 96, 15, .between30And60, 1277),
-            (.female, 8, 126, 25, .moreThan60, 1778),
-            (.female, 9, 133, 29, .between30And60, 1660),
             (.male, 18, 175, 68, .moreThan60, 3278),   // 88.5 − 61.9·18 + 1.26·(26.7·68 + 903·1.75) + 25
             (.male, 18, 175, 68, .veryActive, 3821),   // same with 1.42
             (.male, 19, 175, 68, .moreThan60, 3022)    // 1004.82 − 10.83·19 + 6.52·175 + 15.91·68
@@ -126,13 +114,6 @@ final class MyPlateCalculatorTests: XCTestCase {
             let settings = profile(sex, age: age, cm: cm, kg: kg, activity: activity)
             XCTAssertEqual(MyPlateCalculator.targets(for: settings).calories, calories, "Age \(age)")
         }
-    }
-
-    func testChildDairy() {
-        // 88.5 − 61.9·6 + 1.13·(26.7·21 + 903·1.15) + 20 = 1544.1
-        let t = MyPlateCalculator.targets(for: profile(.male, age: 6, cm: 115, kg: 21))
-        XCTAssertEqual(t.dairy, 2.5)
-        XCTAssertEqual(t.calories, 1544)
     }
 
     func testTallHeavyActiveManFromReport() {
