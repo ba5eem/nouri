@@ -100,6 +100,7 @@ struct UsageDashboard: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .contentMargins(.bottom, 96, for: .scrollContent)  // clear of the floating tab bar
         .background(Palette.canvas)
         .navigationTitle("Usage log")
         .confirmationDialog("Clear the usage log?", isPresented: $confirmClear, titleVisibility: .visible) {

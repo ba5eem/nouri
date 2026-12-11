@@ -1,17 +1,34 @@
 import SwiftUI
 
-/// Choose Pip's shape and color, with a live Pip to tap.
+/// Choose Pip's shape and color. Collapsed to one row until opened (issue #53).
 struct PipLookPicker: View {
     @Binding var character: PipCharacter
     @Binding var color: PipColor
+    @State private var expanded = false
 
     var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            choices
+        } label: {
+            HStack(spacing: Spacing.m) {
+                PipView(mood: .content, size: 30, daydreams: false)
+                    .environment(\.pipLook, PipLook(character: character, color: color))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                Text("Pip’s look")
+                Spacer()
+                Text("\(color.label) \(character.label)").foregroundStyle(Palette.ink2)
+            }
+        }
+    }
+
+    private var choices: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
             HStack {
                 Spacer()
-                PipView(mood: .content, size: 72, daydreams: false)
+                PipView(mood: .content, size: 64, daydreams: false)
                     .environment(\.pipLook, PipLook(character: character, color: color))
-                    .padding(.top, 40)
+                    .padding(.top, 36)
                 Spacer()
             }
             Text("Character").font(Typo.callout.weight(.semibold)).foregroundStyle(Palette.ink2)

@@ -47,6 +47,7 @@ struct MeView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .contentMargins(.bottom, 96, for: .scrollContent)  // clear of the floating tab bar
             .background(Palette.canvas)
             .navigationTitle("Me")
             .keyboardDoneButton()
@@ -411,9 +412,6 @@ struct RemindersView: View {
                         .font(Typo.callout).foregroundStyle(Color(hex: 0xC66A00))
                 }
             }
-            ForEach(Meal.allCases) { meal in
-                ReminderRow(meal: meal, allowed: permission != .denied, onPermission: { permission = $0 })
-            }
             Section {
                 Toggle(isOn: Binding(get: { store.profile.waterReminders && permission != .denied }, set: { on in
                     guard on else { store.profile.waterReminders = false; return }
@@ -432,12 +430,17 @@ struct RemindersView: View {
             } footer: {
                 Text("Silly little water nudges mid-morning, at lunch, mid-afternoon and early evening, each with a different joke.")
             }
+            ForEach(Meal.allCases) { meal in
+                ReminderRow(meal: meal, allowed: permission != .denied, onPermission: { permission = $0 })
+            }
             Section {
             } footer: {
                 Text("Gentle nudges only. Reminders arrive even when Nouri is closed, and never count missed meals.")
             }
         }
         .scrollContentBackground(.hidden)
+        // Keep the last footer clear of the floating tab bar (issue #52).
+        .contentMargins(.bottom, 96, for: .scrollContent)
         .background(Palette.canvas)
         .navigationTitle("Reminders")
         .keyboardDoneButton()

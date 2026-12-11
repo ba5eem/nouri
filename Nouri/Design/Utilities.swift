@@ -180,3 +180,45 @@ extension String {
 extension Date {
     var isToday: Bool { Calendar.current.isDateInToday(self) }
 }
+
+/// Nudges a floating bubble sideways so it stays on screen (issue #51).
+enum ScreenClamp {
+    static let margin: CGFloat = 12
+
+    @MainActor static var screenWidth: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.first(where: { $0.activationState == .foregroundActive })?.screen.bounds.width
+            ?? scenes.first?.screen.bounds.width ?? 390
+    }
+
+    /// How far to move a view centered at `midX` with `width` so it fits between the margins.
+    static func shift(midX: CGFloat, width: CGFloat, screenWidth: CGFloat, margin: CGFloat = margin) -> CGFloat {
+        let minX = midX - width / 2
+        let maxX = midX + width / 2
+        if width + 2 * margin >= screenWidth { return screenWidth / 2 - midX }
+        if minX < margin { return margin - minX }
+        if maxX > screenWidth - margin { return screenWidth - margin - maxX }
+        return 0
+    }
+}
+
+extension View {
+    /// Moves this view by `shift` and keeps `shift` updated so the view stays on screen.
+    /// Measured outside the offset, so the shift never feeds back into itself.
+    func keepOnScreen(_ shift: Binding<CGFloat>) -> some View {
+        offset(x: shift.wrappedValue)
+            .background(
+                GeometryReader { g in
+                    Color.clear
+                        .onAppear {
+                            shift.wrappedValue = ScreenClamp.shift(midX: g.frame(in: .global).midX, width: g.size.width,
+                                                                   screenWidth: ScreenClamp.screenWidth)
+                        }
+                        .onChange(of: g.frame(in: .global).midX) { _, x in
+                            shift.wrappedValue = ScreenClamp.shift(midX: x, width: g.size.width,
+                                                                   screenWidth: ScreenClamp.screenWidth)
+                        }
+                }
+            )
+    }
+}

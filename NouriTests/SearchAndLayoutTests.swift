@@ -96,6 +96,28 @@ final class ProfileDecodingTests: XCTestCase {
     }
 }
 
+final class PipLookDecodingTests: XCTestCase {
+    func testCloverBecomesHeart() throws {
+        let p = try JSONDecoder().decode(Profile.self, from: Data(#"{"pipCharacter":"clover","pipColor":"mint"}"#.utf8))
+        XCTAssertEqual(p.pipCharacter, .heart)
+        XCTAssertEqual(p.pipColor, .mint)
+    }
+
+    func testUnknownCharacterFallsBackToPuff() throws {
+        let p = try JSONDecoder().decode(Profile.self, from: Data(#"{"pipCharacter":"dragon"}"#.utf8))
+        XCTAssertEqual(p.pipCharacter, .puff)
+    }
+}
+
+final class ScreenClampTests: XCTestCase {
+    func testBubbleStaysOnScreen() {
+        XCTAssertEqual(ScreenClamp.shift(midX: 200, width: 100, screenWidth: 400), 0)
+        XCTAssertEqual(ScreenClamp.shift(midX: 370, width: 120, screenWidth: 400), -42)  // right edge 388
+        XCTAssertEqual(ScreenClamp.shift(midX: 20, width: 80, screenWidth: 400), 32)     // left edge 12
+        XCTAssertEqual(ScreenClamp.shift(midX: 100, width: 500, screenWidth: 400), 100) // wider than the screen: centered
+    }
+}
+
 final class PlateLayoutTests: XCTestCase {
     private let items = (0..<8).map { PlateItem(id: "\($0)", group: FoodGroup.plateGroups[$0 % 5], amount: 0.5 + Double($0 % 3) * 0.3) }
 

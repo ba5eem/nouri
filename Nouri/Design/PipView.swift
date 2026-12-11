@@ -213,7 +213,7 @@ struct PipLook: Equatable, Sendable {
         switch character {
         case .puff: return .puff
         case .blossom: return .blossom
-        case .clover: return .clover
+        case .heart: return .heart
         case .pebble: return .pebble
         }
     }
@@ -247,8 +247,13 @@ struct PipBubble: View {
 
     let content: Content
     let pipSize: CGFloat
+    @State private var shift: CGFloat = 0
 
     var body: some View {
+        bubble.keepOnScreen($shift)
+    }
+
+    @ViewBuilder private var bubble: some View {
         switch content {
         case .say(let line):
             Text(line)
@@ -263,9 +268,10 @@ struct PipBubble: View {
                         .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
                 )
                 .overlay(alignment: .bottom) {
+                    // The tail keeps pointing at Pip when the bubble is nudged sideways.
                     Triangle().fill(Palette.surface)
                         .frame(width: 12, height: 7)
-                        .offset(y: 6)
+                        .offset(x: max(-40, min(40, -shift)), y: 6)
                 }
                 .accessibilityHidden(true)
         case .think(let food):
@@ -274,8 +280,8 @@ struct PipBubble: View {
                     .font(.system(size: max(18, min(26, pipSize * 0.32))))
                     .padding(10)
                     .background(Circle().fill(Palette.surface).shadow(color: .black.opacity(0.12), radius: 4, y: 2))
-                Circle().fill(Palette.surface).frame(width: 9, height: 9).offset(x: -10)
-                Circle().fill(Palette.surface).frame(width: 5, height: 5).offset(x: -16)
+                Circle().fill(Palette.surface).frame(width: 9, height: 9).offset(x: -10 - shift * 0.6)
+                Circle().fill(Palette.surface).frame(width: 5, height: 5).offset(x: -16 - shift)
             }
             .accessibilityHidden(true)
         }

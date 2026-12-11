@@ -75,13 +75,13 @@ enum Appearance: String, Codable, CaseIterable, Identifiable, Sendable {
 
 /// Pip's look. Purely for fun: it changes nothing else.
 enum PipCharacter: String, Codable, CaseIterable, Identifiable, Sendable {
-    case puff, blossom, clover, pebble
+    case puff, blossom, heart, pebble
     var id: String { rawValue }
     var label: String {
         switch self {
         case .puff: return "Puff"
         case .blossom: return "Blossom"
-        case .clover: return "Clover"
+        case .heart: return "Heart"
         case .pebble: return "Pebble"
         }
     }
@@ -199,7 +199,9 @@ struct Profile: Codable, Equatable, Sendable {
         weightGoal = (try? c.decodeIfPresent(WeightGoal.self, forKey: .weightGoal)) ?? d.weightGoal
         units = (try? c.decodeIfPresent(UnitSystem.self, forKey: .units)) ?? d.units
         pipEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .pipEnabled)) ?? d.pipEnabled
-        pipCharacter = (try? c.decodeIfPresent(PipCharacter.self, forKey: .pipCharacter)) ?? d.pipCharacter
+        // "clover" was replaced by "heart" (issue #50).
+        let character = try? c.decodeIfPresent(String.self, forKey: .pipCharacter)
+        pipCharacter = character.flatMap { $0 == "clover" ? .heart : PipCharacter(rawValue: $0) } ?? d.pipCharacter
         pipColor = (try? c.decodeIfPresent(PipColor.self, forKey: .pipColor)) ?? d.pipColor
         reminders = (try? c.decodeIfPresent([String: Reminder].self, forKey: .reminders)) ?? d.reminders
         waterReminders = (try? c.decodeIfPresent(Bool.self, forKey: .waterReminders)) ?? d.waterReminders

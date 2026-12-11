@@ -171,6 +171,31 @@ final class WaterTests: XCTestCase {
         XCTAssertEqual(WaterAmount.format(250, units: .imperial), "8 oz")
     }
 
+    func testDropFillsTowardEnoughAndStopsAtOne() throws {
+        var profile = Profile()
+        profile.sex = .female
+        profile.age = 34
+        let enough = WaterLog.enough(for: profile)
+        XCTAssertEqual(enough, 2200)
+        for _ in 0..<4 { WaterLog.add(context: context) }
+        XCTAssertEqual(WaterLog.progress(all(), enough: enough), 1000 / 2200, accuracy: 0.001, "a plain tap counts as a glass")
+        WaterLog.add(.bigBottle, context: context)
+        WaterLog.add(.bigBottle, context: context)
+        XCTAssertEqual(WaterLog.progress(all(), enough: enough), 1)
+    }
+
+    func testEnoughFollowsLifeStageAndAge() {
+        var p = Profile()
+        p.sex = .female
+        p.age = 30
+        p.lifeStage = .breastfeeding
+        XCTAssertEqual(WaterLog.enough(for: p), 3100)
+        p.sex = .male
+        XCTAssertEqual(WaterLog.enough(for: p), 3000, "life stage applies only where it can")
+        p.age = 7
+        XCTAssertEqual(WaterLog.enough(for: p), 1200)
+    }
+
     func testWaterReminderSlotsFitTheNotificationLimit() {
         let ids = ReminderScheduler.allWaterIdentifiers
         XCTAssertEqual(Set(ids).count, ids.count)

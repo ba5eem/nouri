@@ -78,6 +78,32 @@ enum WaterLog {
         sips.filter { $0.dayKey == dayKey }.sorted { $0.at < $1.at }
     }
 
+    /// A splash without an amount counts as a glass.
+    static let unsaidMilliliters = 250.0
+
+    /// Roughly how much to drink in a day, from the Dietary Reference Intakes for water (total water less what
+    /// food provides, about 80% from drinks). Used only to know when the drop has done its job; never shown.
+    static func enough(for profile: Profile) -> Double {
+        if let age = profile.age, age < 14 {
+            if age < 4 { return 900 }
+            if age < 9 { return 1200 }
+            return profile.sex == .male ? 1800 : 1600
+        }
+        switch ProfileLimits.effectiveLifeStage(profile) {
+        case .pregnant: return 2300
+        case .breastfeeding: return 3100
+        case .none: return profile.sex == .male ? 3000 : 2200
+        }
+    }
+
+    /// 0…1: how far along today's water is. Only drives the drop's size.
+    static func progress(_ sips: [WaterSip], enough: Double) -> Double {
+        guard enough > 0 else { return 0 }
+        let total = sips.reduce(0) { $0 + ($1.milliliters > 0 ? $1.milliliters : unsaidMilliliters) }
+        return min(1, total / enough)
+    }
+
     /// Short, playful lines for a splash. Never about amounts.
+    static let wateredCheers = ["All watered! 🌊", "Fully splashed! 🐳", "Hydrated and happy! 💧"]
     static let cheers = ["Splash!", "Ahh, refreshing!", "Glug glug!", "Wavy!", "Hydro hero!", "So fresh!", "Drip drop!"]
 }

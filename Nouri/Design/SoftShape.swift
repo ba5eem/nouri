@@ -5,7 +5,7 @@ import SwiftUI
 struct SoftShape: Shape {
     enum Kind: String, CaseIterable, Sendable {
         case blossom, clover, sunny, pebble, puff, sun, sunSmall, blossomSmall, twinkle
-        case drop, arch, crescent
+        case drop, arch, crescent, heart
 
         /// (lobes, inner radius, rounding)
         var polar: (n: Int, inner: Double, rounding: Double)? {
@@ -19,7 +19,7 @@ struct SoftShape: Shape {
             case .sunSmall: return (10, 0.82, 0.6)
             case .blossomSmall: return (5, 0.6, 0.75)
             case .twinkle: return (4, 0.32, 0.05)
-            case .drop, .arch, .crescent: return nil
+            case .drop, .arch, .crescent, .heart: return nil
             }
         }
     }
@@ -76,6 +76,13 @@ struct SoftShape: Shape {
             path.addCurve(to: pt(0, 1), control1: pt(0.8, 0.72), control2: pt(0.42, 1))
             path.addCurve(to: pt(-0.8, 0.3), control1: pt(-0.42, 1), control2: pt(-0.8, 0.72))
             path.addCurve(to: pt(0, -1), control1: pt(-0.8, -0.05), control2: pt(-0.45, -0.45))
+        case .heart:
+            // A plump heart with room for Pip's face.
+            path.move(to: pt(0, -0.48))
+            path.addCurve(to: pt(-0.96, -0.3), control1: pt(-0.16, -1.0), control2: pt(-0.88, -1.0))
+            path.addCurve(to: pt(0, 0.95), control1: pt(-1.04, 0.28), control2: pt(-0.34, 0.62))
+            path.addCurve(to: pt(0.96, -0.3), control1: pt(0.34, 0.62), control2: pt(1.04, 0.28))
+            path.addCurve(to: pt(0, -0.48), control1: pt(0.88, -1.0), control2: pt(0.16, -1.0))
         case .arch:
             path.move(to: pt(-0.8, 0.75))
             path.addLine(to: pt(-0.8, 0))
