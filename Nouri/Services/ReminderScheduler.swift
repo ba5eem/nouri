@@ -139,6 +139,12 @@ enum ReminderScheduler {
         return requests
     }
 
+    /// Fire-and-forget version for places that only need the schedule refreshed (erase, launch, restore).
+    @MainActor
+    static func refresh(for profile: Profile) {
+        Task { @MainActor in let _: [Meal] = await reschedule(for: profile) }
+    }
+
     @MainActor
     static func openSettings() {
         if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
