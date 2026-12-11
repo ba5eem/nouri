@@ -95,4 +95,6 @@ Status key:
 - Everything stays on the phone. No accounts, no network calls, except opening a video the person taps.
 - Food is celebrated, not counted. Numbers live in Insights and Edit meal; Today stays joyful.
 - Never shame: no streaks, no red failure states, and Pip is never sad.
+- Pip is for fun: tap Pip for a kind little line, Pip sometimes daydreams about a food, and Me → Look and feel picks Pip's character and color. Pip never comments on amounts.
+- The Diary shows the day's meals without a plate; the plate lives on Today.
 - Follow `docs/DESIGN.md` for how things look. This file governs *what* the app must do.

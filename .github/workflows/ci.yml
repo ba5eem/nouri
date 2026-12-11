@@ -34,7 +34,7 @@ jobs:
           xcodebuild test \
             -project Nouri.xcodeproj -scheme Nouri \
             -destination "$DEST" \
-            -resultBundlePath TestResults.xcresult \
+            -parallel-testing-enabled NO -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO | tee xcodebuild-test.log
 
       - name: Release build (generic iOS device, unsigned)

@@ -40,6 +40,7 @@ struct NouriApp: App {
             .environment(profileStore)
             .tint(Palette.ink)  // system controls in Nouri's ink, not green (issue #12)
             .preferredColorScheme(profileStore.profile.appearance.colorScheme)
+            .environment(\.pipLook, PipLook(character: profileStore.profile.pipCharacter, color: profileStore.profile.pipColor))
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {

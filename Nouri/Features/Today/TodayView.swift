@@ -42,7 +42,7 @@ struct TodayView: View {
                         .padding(.horizontal, Spacing.l)
                     limitNote
                     usualChips
-                    Spacer(minLength: 230)
+                    Spacer(minLength: 200)
                 }
                 .padding(.top, Spacing.m)
             }
@@ -205,7 +205,8 @@ struct TodayView: View {
             }
         }
         .padding(.horizontal, Spacing.screen)
-        .padding(.bottom, 92)
+        // The tab bar already insets this screen, so only a little breathing room (issue #48).
+        .padding(.bottom, Spacing.m)
     }
 
     private var mealMenu: some View {

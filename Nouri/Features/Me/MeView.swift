@@ -258,6 +258,9 @@ struct MeView: View {
                     ForEach(Appearance.allCases) { Text($0.label).tag($0) }
                 }
                 Toggle("Show Pip", isOn: $store.profile.pipEnabled)
+                if store.profile.pipEnabled {
+                    PipLookPicker(character: $store.profile.pipCharacter, color: $store.profile.pipColor)
+                }
             }
             if FeatureFlags.screenToggles {
                 Section {

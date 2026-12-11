@@ -73,6 +73,37 @@ enum Appearance: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Pip's look. Purely for fun: it changes nothing else.
+enum PipCharacter: String, Codable, CaseIterable, Identifiable, Sendable {
+    case puff, blossom, clover, pebble
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .puff: return "Puff"
+        case .blossom: return "Blossom"
+        case .clover: return "Clover"
+        case .pebble: return "Pebble"
+        }
+    }
+}
+
+enum PipColor: String, Codable, CaseIterable, Identifiable, Sendable {
+    case butter, peach, mint, sky, lavender, berry
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+    /// (body, shadow underneath) as hex.
+    var hex: (body: UInt32, shade: UInt32) {
+        switch self {
+        case .butter: return (0xF2D88F, 0xE9C566)
+        case .peach: return (0xF8C4A4, 0xEEA57E)
+        case .mint: return (0xBFE5C8, 0x96D0A6)
+        case .sky: return (0xBFDDF5, 0x93C3E8)
+        case .lavender: return (0xD9CCF2, 0xBBA8E4)
+        case .berry: return (0xF5B8CE, 0xE891B1)
+        }
+    }
+}
+
 struct Reminder: Codable, Equatable, Sendable {
     var enabled: Bool
     var hour: Int
@@ -124,6 +155,8 @@ struct Profile: Codable, Equatable, Sendable {
     var weightGoal: WeightGoal = .maintain
     var units: UnitSystem = .imperial
     var pipEnabled: Bool = true
+    var pipCharacter: PipCharacter = .puff
+    var pipColor: PipColor = .butter
     var reminders: [String: Reminder] = [:]
     var appearance: Appearance = .light
     /// "Hide screens": the Portion Summary (Insights) and Videos (Learn).
@@ -145,7 +178,7 @@ struct Profile: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case sex, age, heightCm, weightKg, activity, plan, lifeStage, trimester, breastfeedingStage, weightGoal, units
-        case pipEnabled, reminders, appearance, showInsights, showLearn, photoRetentionDays, autoRemoveOldPhotos
+        case pipEnabled, pipCharacter, pipColor, reminders, appearance, showInsights, showLearn, photoRetentionDays, autoRemoveOldPhotos
     }
 
     /// Every field is optional when reading, so adding settings never wipes a saved profile.
@@ -164,6 +197,8 @@ struct Profile: Codable, Equatable, Sendable {
         weightGoal = (try? c.decodeIfPresent(WeightGoal.self, forKey: .weightGoal)) ?? d.weightGoal
         units = (try? c.decodeIfPresent(UnitSystem.self, forKey: .units)) ?? d.units
         pipEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .pipEnabled)) ?? d.pipEnabled
+        pipCharacter = (try? c.decodeIfPresent(PipCharacter.self, forKey: .pipCharacter)) ?? d.pipCharacter
+        pipColor = (try? c.decodeIfPresent(PipColor.self, forKey: .pipColor)) ?? d.pipColor
         reminders = (try? c.decodeIfPresent([String: Reminder].self, forKey: .reminders)) ?? d.reminders
         appearance = (try? c.decodeIfPresent(Appearance.self, forKey: .appearance)) ?? d.appearance
         showInsights = (try? c.decodeIfPresent(Bool.self, forKey: .showInsights)) ?? d.showInsights

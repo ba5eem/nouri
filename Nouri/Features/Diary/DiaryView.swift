@@ -55,9 +55,6 @@ struct DiaryView: View {
             .background(dayTint.ignoresSafeArea())
             .navigationTitle("Diary")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    PipCompanion(size: 30)
-                }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button { jumpDate = selectedDay; showJump = true } label: { Label("Jump to date", systemImage: "calendar.badge.clock") }
@@ -220,16 +217,17 @@ struct DiaryView: View {
 
     private var dayDetail: some View {
         let dayEntries = entries(on: selectedDay)
-        let foods = dayEntries.flatMap(\.foods)
         return VStack(spacing: Spacing.m) {
-            Text(selectedDay.isToday ? "Today" : selectedDay.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-                .font(Typo.title)
-                .foregroundStyle(Palette.ink)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Spacing.screen)
-
-            PlateView(foods: foods, day: selectedDay, emptyHint: "Nothing noted this day.")
-                .frame(maxWidth: 240)
+            HStack(alignment: .bottom) {
+                Text(selectedDay.isToday ? "Today" : selectedDay.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                    .font(Typo.title)
+                    .foregroundStyle(Palette.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                // Pip roams free here, no badge or circle (issue #46).
+                PipCompanion(size: 48)
+            }
+            .padding(.horizontal, Spacing.screen)
+            .padding(.top, Spacing.s)
 
             VStack(spacing: Spacing.s) {
                 ForEach(Meal.allCases) { meal in

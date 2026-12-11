@@ -10,7 +10,13 @@ struct PipView: View {
     /// Bump to make Pip cheer: a big hop and the delighted face for a few seconds (e.g. after a meal is saved).
     var cheer: Int = 0
 
+    /// Show the occasional thinking bubble. Off for tiny Pips.
+    var daydreams: Bool = true
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.pipLook) private var look
+    @State private var bubble: PipBubble.Content?
+    @State private var bubbleTask: Task<Void, Never>?
     @State private var taps = 0
     @State private var awake = false
     @State private var cheering = false
@@ -39,11 +45,11 @@ struct PipView: View {
                     .frame(width: size * (0.7 - m.lift * 0.5), height: size * 0.12)
                     .offset(y: size * 0.52)
                 ZStack {
-                    SoftShape(kind: .puff, seed: 7, wobble: 0.03, phase: t * 0.8)
-                        .fill(Color(hex: 0xE9C566))
+                    SoftShape(kind: look.shape, seed: 7, wobble: 0.03, phase: t * 0.8)
+                        .fill(Color(hex: look.color.hex.shade))
                         .offset(y: size * 0.05)
-                    SoftShape(kind: .puff, seed: 7, wobble: 0.03, phase: t * 0.8)
-                        .fill(Palette.butter)
+                    SoftShape(kind: look.shape, seed: 7, wobble: 0.03, phase: t * 0.8)
+                        .fill(Color(hex: look.color.hex.body))
                     PipFace(mood: shownMood, blink: m.blink)
                 }
                 .frame(width: size, height: size)
@@ -85,9 +91,18 @@ struct PipView: View {
             }
             .frame(width: size, height: size)
         }
+        .overlay(alignment: .top) {
+            if let bubble {
+                PipBubble(content: bubble, pipSize: size)
+                    .alignmentGuide(.top) { $0[.bottom] + 4 }
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.4, anchor: .bottom).combined(with: .opacity))
+                    .allowsHitTesting(false)
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture { poke() }
         .onChange(of: cheer) { _, _ in celebrate() }
+        .task(id: daydreams && size >= 36) { await daydream() }
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityAddTraits(.isButton)
@@ -98,11 +113,38 @@ struct PipView: View {
     private func poke() {
         taps += 1
         Haptics.drop(amount: 0.5)
+        let line = mood == .asleep && !awake ? PipLines.sleepy.randomElement()! : PipLines.cute.randomElement()!
+        show(.say(line))
+        let spoken: String = "Pip says: " + line
+        AccessibilityNotification.Announcement(spoken).post()
         if mood == .asleep {
             awake = true
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(3))
                 awake = false
+            }
+        }
+    }
+
+    /// Shows a bubble for a few seconds, replacing any bubble already showing.
+    private func show(_ content: PipBubble.Content, seconds: Double = 2.6) {
+        bubbleTask?.cancel()
+        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : Motion.bouncy) { bubble = content }
+        bubbleTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.gentle) { bubble = nil }
+        }
+    }
+
+    /// Now and then, an awake Pip daydreams about a food.
+    private func daydream() async {
+        guard daydreams, size >= 36 else { return }
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(Double.random(in: 25...55)))
+            guard !Task.isCancelled else { return }
+            if shownMood != .asleep && bubble == nil {
+                show(.think(PipLines.foods.randomElement()!), seconds: 3.2)
             }
         }
     }
@@ -159,6 +201,95 @@ struct PipView: View {
         case .content: return "Pip is smiling"
         case .delighted: return "Pip is delighted"
         }
+    }
+}
+
+/// Pip's look, set once at the root from the profile.
+struct PipLook: Equatable, Sendable {
+    var character: PipCharacter = .puff
+    var color: PipColor = .butter
+
+    var shape: SoftShape.Kind {
+        switch character {
+        case .puff: return .puff
+        case .blossom: return .blossom
+        case .clover: return .clover
+        case .pebble: return .pebble
+        }
+    }
+}
+
+private struct PipLookKey: EnvironmentKey {
+    static let defaultValue = PipLook()
+}
+
+extension EnvironmentValues {
+    var pipLook: PipLook {
+        get { self[PipLookKey.self] }
+        set { self[PipLookKey.self] = newValue }
+    }
+}
+
+/// What Pip says when tapped, and what Pip daydreams about. Always kind, never about amounts.
+enum PipLines {
+    static let cute = [
+        "Yum!", "Hi friend!", "Hehe, that tickles!", "Snack o’clock?", "You’re doing great!",
+        "Boop!", "Food is fun!", "Hello, you!", "Mmm, crunchy!", "Let’s eat a rainbow!",
+        "I like your style.", "Wiggle wiggle!"
+    ]
+    static let sleepy = ["*yawn* Hi!", "Five more minutes…", "Was I snoring?"]
+    static let foods = ["🍓", "🥑", "🍞", "🥕", "🧀", "🍙", "🍌", "🥦", "🍜", "🫐", "🍳", "🥭", "🍕", "🍎"]
+}
+
+/// A speech bubble (tap) or a thinking bubble (daydream) above Pip.
+struct PipBubble: View {
+    enum Content: Equatable { case say(String), think(String) }
+
+    let content: Content
+    let pipSize: CGFloat
+
+    var body: some View {
+        switch content {
+        case .say(let line):
+            Text(line)
+                .font(.system(size: max(13, min(17, pipSize * 0.22)), weight: .bold, design: .rounded))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(
+                    Capsule().fill(Palette.surface)
+                        .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
+                )
+                .overlay(alignment: .bottom) {
+                    Triangle().fill(Palette.surface)
+                        .frame(width: 12, height: 7)
+                        .offset(y: 6)
+                }
+                .accessibilityHidden(true)
+        case .think(let food):
+            VStack(spacing: 2) {
+                Text(food)
+                    .font(.system(size: max(18, min(26, pipSize * 0.32))))
+                    .padding(10)
+                    .background(Circle().fill(Palette.surface).shadow(color: .black.opacity(0.12), radius: 4, y: 2))
+                Circle().fill(Palette.surface).frame(width: 9, height: 9).offset(x: -10)
+                Circle().fill(Palette.surface).frame(width: 5, height: 5).offset(x: -16)
+            }
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct Triangle: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        p.closeSubpath()
+        return p
     }
 }
 
