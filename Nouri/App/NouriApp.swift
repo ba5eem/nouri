@@ -40,7 +40,9 @@ struct NouriApp: App {
             .environment(profileStore)
             .tint(Palette.ink)  // system controls in Nouri's ink, not green (issue #12)
             .preferredColorScheme(profileStore.profile.appearance.colorScheme)
-            .environment(\.pipLook, PipLook(character: profileStore.profile.pipCharacter, color: profileStore.profile.pipColor))
+            .environment(\.pipLook, PipLook(character: profileStore.profile.pipCharacter, color: profileStore.profile.pipColor,
+                                            daydreams: profileStore.profile.pipDaydreams))
+            .onChange(of: profileStore.profile.hapticsEnabled, initial: true) { _, on in Haptics.enabled = on }
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
@@ -49,7 +51,8 @@ struct NouriApp: App {
                 UsageLog.shared.startSession()
                 // Roll the week of water nudges forward, with fresh jokes.
                 if profileStore.profile.waterReminders {
-                    Task { await ReminderScheduler.scheduleWater(on: true) }
+                    let profile = profileStore.profile
+                    Task { await ReminderScheduler.scheduleWater(for: profile) }
                 }
             case .background: UsageLog.shared.endSession()
             default: break

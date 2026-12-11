@@ -7,7 +7,8 @@ struct MonthView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var monthOffset = 0
 
-    private var calendar: Calendar { .current }
+    @Environment(ProfileStore.self) private var profileStore
+    private var calendar: Calendar { profileStore.profile.weekCalendar }
 
     private var month: Date {
         calendar.date(byAdding: .month, value: monthOffset, to: calendar.startOfDay(for: .now)) ?? .now
@@ -19,6 +20,13 @@ struct MonthView: View {
         let leading = (calendar.component(.weekday, from: first) - calendar.firstWeekday + 7) % 7
         let count = calendar.range(of: .day, in: .month, for: first)?.count ?? 30
         return Array(repeating: nil, count: leading) + (0..<count).compactMap { calendar.date(byAdding: .day, value: $0, to: first) }
+    }
+
+    /// Weekday initials in the order the grid uses, from the chosen first day.
+    private var weekdayLetters: [String] {
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        let first = calendar.firstWeekday - 1
+        return (0..<7).map { symbols[(first + $0) % 7] }
     }
 
     var body: some View {
@@ -36,6 +44,12 @@ struct MonthView: View {
                             .accessibilityLabel("Next month")
                     }
                     .foregroundStyle(Palette.ink)
+                    HStack(spacing: 6) {
+                        ForEach(Array(weekdayLetters.enumerated()), id: \.offset) { _, letter in
+                            Text(letter).font(Typo.caption).foregroundStyle(Palette.ink2).frame(maxWidth: .infinity)
+                        }
+                    }
+                    .accessibilityHidden(true)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 10) {
                         ForEach(Array(cells.enumerated()), id: \.offset) { _, day in
                             if let day {

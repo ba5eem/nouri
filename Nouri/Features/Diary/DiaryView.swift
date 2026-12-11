@@ -19,7 +19,9 @@ struct DiaryView: View {
         var id: String { rawValue }
     }
 
-    private var calendar: Calendar { .current }
+    @Environment(ProfileStore.self) private var profileStore
+    /// Weeks start on the day chosen in Me (#55).
+    private var calendar: Calendar { profileStore.profile.weekCalendar }
 
     private var weekDays: [Date] {
         let today = calendar.startOfDay(for: .now)
@@ -251,7 +253,7 @@ struct DiaryView: View {
                         .accessibilityLabel("Add \(meal.name)")
                     }
                 }
-                waterRow
+                if profileStore.profile.showWater { waterRow }
             }
             .padding(.horizontal, Spacing.screen)
         }

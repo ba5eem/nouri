@@ -33,7 +33,8 @@ enum ReminderScheduler {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: Meal.allCases.map { "nouri.reminder.\($0.rawValue)" })
         var failed: [Meal] = []
-        for meal in Meal.allCases {
+        // Paused: nothing is scheduled, but every reminder keeps its settings (#56).
+        for meal in Meal.allCases where !profile.remindersPaused {
             let reminder = profile.reminder(for: meal)
             guard reminder.enabled else { continue }
             let content = UNMutableNotificationContent()
@@ -50,14 +51,14 @@ enum ReminderScheduler {
                 failed.append(meal)
             }
         }
-        await scheduleWater(on: profile.waterReminders)
+        await scheduleWater(for: profile)
         return failed
     }
 
     // MARK: Water (issue #49)
 
-    /// Times of day for a water nudge.
-    static let waterTimes: [(hour: Int, minute: Int)] = [(10, 0), (12, 30), (15, 0), (17, 30)]
+    /// The most water breaks a day (#57).
+    static let maxWaterSlots = 6
     /// How many days ahead are scheduled. Each opening of the app rolls this forward with fresh lines.
     static let waterDays = 7
 
@@ -81,14 +82,15 @@ enum ReminderScheduler {
     static func waterIdentifier(day: Int, slot: Int) -> String { "nouri.water.\(day).\(slot)" }
 
     static var allWaterIdentifiers: [String] {
-        (0..<waterDays).flatMap { day in waterTimes.indices.map { waterIdentifier(day: day, slot: $0) } }
+        (0..<waterDays).flatMap { day in (0..<maxWaterSlots).map { waterIdentifier(day: day, slot: $0) } }
     }
 
     /// Replaces the water nudges: one-off notifications for the next week, each with a random line.
-    static func scheduleWater(on: Bool, from now: Date = .now) async {
+    static func scheduleWater(for profile: Profile, from now: Date = .now) async {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: allWaterIdentifiers)
-        guard on else { return }
+        guard profile.waterReminders, !profile.remindersPaused else { return }
+        let waterTimes = Array(profile.waterTimes.prefix(maxWaterSlots))
         let calendar = Calendar.current
         var lines = waterLines.shuffled()
         for day in 0..<waterDays {

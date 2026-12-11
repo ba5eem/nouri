@@ -41,7 +41,7 @@ struct TodayView: View {
                         .frame(maxWidth: 360)
                         .padding(.horizontal, Spacing.l)
                     limitNote
-                    usualChips
+                    if !profileStore.profile.simpleToday { usualChips }
                     Spacer(minLength: 200)
                 }
                 .padding(.top, Spacing.m)
@@ -97,7 +97,7 @@ struct TodayView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: Spacing.m) {
             greetingText
-            WaterButton()
+            if profileStore.profile.showWater { WaterButton() }
         }
         .padding(.horizontal, Spacing.screen)
     }
@@ -204,7 +204,7 @@ struct TodayView: View {
             AddMealButton(meal: currentMeal,
                           onAdd: { UsageLog.shared.tap("add-meal"); onAdd(currentMeal) },
                           onCamera: { UsageLog.shared.tap("add-photo"); onCamera(currentMeal) })
-            if loggedEntries.isEmpty {
+            if loggedEntries.isEmpty && !profileStore.profile.simpleToday {
                 Text("Snap it, search it, or just describe it.")
                     .font(Typo.callout.weight(.semibold))
                     .foregroundStyle(Palette.ink2)

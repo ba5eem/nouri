@@ -104,6 +104,18 @@ enum PipColor: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum WeekStart: String, Codable, CaseIterable, Identifiable, Sendable {
+    case system, sunday, monday
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .system: return "Match iPhone"
+        case .sunday: return "Sunday"
+        case .monday: return "Monday"
+        }
+    }
+}
+
 struct Reminder: Codable, Equatable, Sendable {
     var enabled: Bool
     var hour: Int
@@ -160,6 +172,26 @@ struct Profile: Codable, Equatable, Sendable {
     var reminders: [String: Reminder] = [:]
     /// Playful water nudges a few times a day (issue #49). Off by default.
     var waterReminders: Bool = false
+    /// Water breaks a day (2, 4 or 6), spread evenly between these times (minutes after midnight) (#57).
+    var waterReminderCount: Int = 4
+    var waterFromMinute: Int = 600
+    var waterUntilMinute: Int = 1050
+    /// One switch that holds every reminder without losing their settings (#56).
+    var remindersPaused: Bool = false
+    /// Pip's occasional thinking bubbles (#58).
+    var pipDaydreams: Bool = true
+    /// All of Nouri's vibrations (#59).
+    var hapticsEnabled: Bool = true
+    /// The water drop on Today and in the Diary (#60).
+    var showWater: Bool = true
+    /// Today without the usual-meal chips and hint text (#61).
+    var simpleToday: Bool = false
+    /// First day of the week in the Diary (#55).
+    var weekStart: WeekStart = .system
+    /// A gentle card in Me suggesting an export now and then (#62).
+    var backupReminders: Bool = true
+    var lastBackupAt: Date? = nil
+    var backupNudgeSnoozedAt: Date? = nil
     var appearance: Appearance = .light
     /// "Hide screens": the Portion Summary (Insights) and Videos (Learn).
     var showInsights: Bool = true
@@ -180,7 +212,9 @@ struct Profile: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case sex, age, heightCm, weightKg, activity, plan, lifeStage, trimester, breastfeedingStage, weightGoal, units
-        case pipEnabled, pipCharacter, pipColor, reminders, waterReminders, appearance, showInsights, showLearn, photoRetentionDays, autoRemoveOldPhotos
+        case pipEnabled, pipCharacter, pipColor, reminders, waterReminders, waterReminderCount, waterFromMinute, waterUntilMinute
+        case remindersPaused, pipDaydreams, hapticsEnabled, showWater, simpleToday, weekStart, backupReminders, lastBackupAt
+        case backupNudgeSnoozedAt, appearance, showInsights, showLearn, photoRetentionDays, autoRemoveOldPhotos
     }
 
     /// Every field is optional when reading, so adding settings never wipes a saved profile.
@@ -205,6 +239,18 @@ struct Profile: Codable, Equatable, Sendable {
         pipColor = (try? c.decodeIfPresent(PipColor.self, forKey: .pipColor)) ?? d.pipColor
         reminders = (try? c.decodeIfPresent([String: Reminder].self, forKey: .reminders)) ?? d.reminders
         waterReminders = (try? c.decodeIfPresent(Bool.self, forKey: .waterReminders)) ?? d.waterReminders
+        waterReminderCount = (try? c.decodeIfPresent(Int.self, forKey: .waterReminderCount)) ?? d.waterReminderCount
+        waterFromMinute = (try? c.decodeIfPresent(Int.self, forKey: .waterFromMinute)) ?? d.waterFromMinute
+        waterUntilMinute = (try? c.decodeIfPresent(Int.self, forKey: .waterUntilMinute)) ?? d.waterUntilMinute
+        remindersPaused = (try? c.decodeIfPresent(Bool.self, forKey: .remindersPaused)) ?? d.remindersPaused
+        pipDaydreams = (try? c.decodeIfPresent(Bool.self, forKey: .pipDaydreams)) ?? d.pipDaydreams
+        hapticsEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .hapticsEnabled)) ?? d.hapticsEnabled
+        showWater = (try? c.decodeIfPresent(Bool.self, forKey: .showWater)) ?? d.showWater
+        simpleToday = (try? c.decodeIfPresent(Bool.self, forKey: .simpleToday)) ?? d.simpleToday
+        weekStart = (try? c.decodeIfPresent(WeekStart.self, forKey: .weekStart)) ?? d.weekStart
+        backupReminders = (try? c.decodeIfPresent(Bool.self, forKey: .backupReminders)) ?? d.backupReminders
+        lastBackupAt = try? c.decodeIfPresent(Date.self, forKey: .lastBackupAt)
+        backupNudgeSnoozedAt = try? c.decodeIfPresent(Date.self, forKey: .backupNudgeSnoozedAt)
         appearance = (try? c.decodeIfPresent(Appearance.self, forKey: .appearance)) ?? d.appearance
         showInsights = (try? c.decodeIfPresent(Bool.self, forKey: .showInsights)) ?? d.showInsights
         showLearn = (try? c.decodeIfPresent(Bool.self, forKey: .showLearn)) ?? d.showLearn
@@ -213,4 +259,38 @@ struct Profile: Codable, Equatable, Sendable {
     }
 
     private static let defaults = Profile()
+
+    /// The calendar for weeks in the Diary, starting on the chosen day.
+    var weekCalendar: Calendar {
+        var calendar = Calendar.current
+        switch weekStart {
+        case .system: break
+        case .sunday: calendar.firstWeekday = 1
+        case .monday: calendar.firstWeekday = 2
+        }
+        return calendar
+    }
+
+    /// Water break times (hour, minute), spread evenly from `waterFromMinute` to `waterUntilMinute`, on 5-minute marks.
+    var waterTimes: [(hour: Int, minute: Int)] {
+        let count = max(1, min(6, waterReminderCount))
+        let from = max(0, min(1435, waterFromMinute))
+        let until = max(from, min(1435, waterUntilMinute))
+        let step = count > 1 ? Double(until - from) / Double(count - 1) : 0
+        var seen = Set<Int>()
+        return (0..<count).compactMap { i in
+            let m = min(287, max(0, Int(((Double(from) + step * Double(i)) / 5).rounded()))) * 5
+            guard seen.insert(m).inserted else { return nil }
+            return (m / 60, m % 60)
+        }
+    }
+
+    /// Show the backup card: on, there are meals, the last backup (if any) is over 30 days old,
+    /// and it wasn't put off in the last 14 days.
+    func needsBackupNudge(hasMeals: Bool, now: Date = .now) -> Bool {
+        guard backupReminders, hasMeals else { return false }
+        if let last = lastBackupAt, now.timeIntervalSince(last) < 30 * 86_400 { return false }
+        if let snoozed = backupNudgeSnoozedAt, now.timeIntervalSince(snoozed) < 14 * 86_400 { return false }
+        return true
+    }
 }

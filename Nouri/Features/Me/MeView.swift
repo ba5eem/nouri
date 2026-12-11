@@ -261,8 +261,21 @@ struct MeView: View {
                 }
                 Toggle("Show Pip", isOn: $store.profile.pipEnabled)
                 if store.profile.pipEnabled {
+                    Toggle("Pip daydreams", isOn: $store.profile.pipDaydreams)
                     PipLookPicker(character: $store.profile.pipCharacter, color: $store.profile.pipColor)
                 }
+                Toggle("Haptics", isOn: $store.profile.hapticsEnabled)
+            }
+            Section {
+                Toggle("Show water", isOn: $store.profile.showWater)
+                Toggle("Simpler Today", isOn: $store.profile.simpleToday)
+                Picker("Week starts on", selection: $store.profile.weekStart) {
+                    ForEach(WeekStart.allCases) { Text($0.label).tag($0) }
+                }
+            } header: {
+                Text("Today and Diary")
+            } footer: {
+                Text("Simpler Today hides the usual-meal chips and hints, leaving the plate and the add button. Hiding water keeps what you’ve noted.")
             }
             if FeatureFlags.screenToggles {
                 Section {
@@ -303,7 +316,11 @@ struct MeView: View {
     }
 
     private func dataSection(store: ProfileStore) -> some View {
-        Section("Your data") {
+        @Bindable var store = store
+        return Section("Your data") {
+            if store.profile.needsBackupNudge(hasMeals: !entries.isEmpty) {
+                backupCard(store: store)
+            }
             Button { pdfURL = try? PDFExport.makeFile(entries: entries, targets: store.targets) } label: {
                 Label("Export meal history (PDF)", systemImage: "doc.richtext")
             }
@@ -311,8 +328,7 @@ struct MeView: View {
                 ShareLink(item: pdfURL) { Label("Share PDF", systemImage: "square.and.arrow.up") }
             }
             Button {
-                jsonURL = try? DataExport.makeFile(entries: entries, water: waterSips, profile: store.profile)
-                UsageLog.shared.record(.export, "json")
+                exportJSON(store: store)
             } label: {
                 Label("Export everything (JSON)", systemImage: "curlybraces")
             }
@@ -321,9 +337,36 @@ struct MeView: View {
             if let jsonURL {
                 ShareLink(item: jsonURL) { Label("Share JSON", systemImage: "square.and.arrow.up") }
             }
+            Toggle("Backup reminders", isOn: $store.profile.backupReminders)
             NavigationLink { UsageDashboard() } label: { Label("Usage log", systemImage: "chart.bar.xaxis") }
             Button("Erase everything", role: .destructive) { confirmErase = true }
         }
+    }
+
+    private func exportJSON(store: ProfileStore) {
+        jsonURL = try? DataExport.makeFile(entries: entries, water: waterSips, profile: store.profile)
+        UsageLog.shared.record(.export, "json")
+        if jsonURL != nil { store.profile.lastBackupAt = .now }
+    }
+
+    /// A gentle nudge to keep a copy, since everything lives on this phone (#62).
+    private func backupCard(store: ProfileStore) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            Label("Keep a copy somewhere safe?", systemImage: "externaldrive.badge.icloud")
+                .font(Typo.headline).foregroundStyle(Palette.ink)
+            Text(store.profile.lastBackupAt == nil
+                 ? "Your meals live only on this phone. A JSON export you save to Files or iCloud keeps them safe."
+                 : "It’s been a while since your last export. A fresh copy keeps your newest meals safe.")
+                .font(Typo.callout).foregroundStyle(Palette.ink2)
+            HStack {
+                Button("Export now") { exportJSON(store: store) }
+                    .buttonStyle(.borderedProminent)
+                Button("Not now") { store.profile.backupNudgeSnoozedAt = .now }
+                    .buttonStyle(.bordered)
+            }
+            .font(Typo.callout.weight(.semibold))
+        }
+        .padding(.vertical, Spacing.xs)
     }
 
     private var photoSummary: String {
@@ -406,6 +449,14 @@ struct RemindersView: View {
                     Button("Open Settings") { ReminderScheduler.openSettings() }
                 }
             }
+            Section {
+                Toggle(isOn: Binding(get: { store.profile.remindersPaused }, set: { store.profile.remindersPaused = $0 })) {
+                    Label("Pause all reminders", systemImage: "pause.circle")
+                }
+            } footer: {
+                Text(store.profile.remindersPaused ? "Paused. Every reminder keeps its time and message for when you’re back."
+                                                   : "For weekends or trips. Nothing you’ve set is lost.")
+            }
             if !failed.isEmpty {
                 Section {
                     Text("Couldn’t set the \(failed.map { $0.name.lowercased() }.joined(separator: ", ")) reminder. Try turning it off and on again.")
@@ -427,8 +478,17 @@ struct RemindersView: View {
                 })) {
                     Label("Water breaks", systemImage: "drop.fill")
                 }
+                if store.profile.waterReminders && permission != .denied {
+                    Picker("How often", selection: Binding(get: { store.profile.waterReminderCount },
+                                                           set: { store.profile.waterReminderCount = $0 })) {
+                        ForEach([2, 4, 6], id: \.self) { Text("\($0) a day").tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    DatePicker("From", selection: minuteBinding(\.waterFromMinute), displayedComponents: .hourAndMinute)
+                    DatePicker("Until", selection: minuteBinding(\.waterUntilMinute), displayedComponents: .hourAndMinute)
+                }
             } footer: {
-                Text("Silly little water nudges mid-morning, at lunch, mid-afternoon and early evening, each with a different joke.")
+                Text(waterFooter)
             }
             ForEach(Meal.allCases) { meal in
                 ReminderRow(meal: meal, allowed: permission != .denied, onPermission: { permission = $0 })
@@ -452,9 +512,36 @@ struct RemindersView: View {
         .onChange(of: store.profile.reminders) { _, _ in
             Task { failed = await ReminderScheduler.reschedule(for: store.profile) }
         }
-        .onChange(of: store.profile.waterReminders) { _, on in
-            Task { await ReminderScheduler.scheduleWater(on: on) }
+        .onChange(of: waterSettings) { _, _ in
+            Task { failed = await ReminderScheduler.reschedule(for: store.profile) }
         }
+    }
+
+    /// Anything that changes what gets scheduled, apart from the meal reminders themselves.
+    private var waterSettings: [Int] {
+        let p = store.profile
+        return [p.waterReminders ? 1 : 0, p.waterReminderCount, p.waterFromMinute, p.waterUntilMinute, p.remindersPaused ? 1 : 0]
+    }
+
+    private var waterFooter: String {
+        guard store.profile.waterReminders else {
+            return "Silly little water nudges through the day, each with a different joke."
+        }
+        let times = store.profile.waterTimes.compactMap { t in
+            Calendar.current.date(bySettingHour: t.hour, minute: t.minute, second: 0, of: .now)?
+                .formatted(date: .omitted, time: .shortened)
+        }
+        return "Every day at \(times.formatted(.list(type: .and))), each with a different joke."
+    }
+
+    private func minuteBinding(_ key: WritableKeyPath<Profile, Int>) -> Binding<Date> {
+        Binding(get: {
+            let m = store.profile[keyPath: key]
+            return Calendar.current.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: .now) ?? .now
+        }, set: { date in
+            let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+            store.profile[keyPath: key] = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+        })
     }
 
     private func refresh() async {

@@ -102,7 +102,7 @@ struct PipView: View {
         .contentShape(Rectangle())
         .onTapGesture { poke() }
         .onChange(of: cheer) { _, _ in celebrate() }
-        .task(id: daydreams && size >= 36) { await daydream() }
+        .task(id: daydreams && look.daydreams && size >= 36) { await daydream() }
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityAddTraits(.isButton)
@@ -139,7 +139,7 @@ struct PipView: View {
 
     /// Now and then, an awake Pip daydreams about a food.
     private func daydream() async {
-        guard daydreams, size >= 36 else { return }
+        guard daydreams, look.daydreams, size >= 36 else { return }
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(Double.random(in: 25...55)))
             guard !Task.isCancelled else { return }
@@ -208,6 +208,8 @@ struct PipView: View {
 struct PipLook: Equatable, Sendable {
     var character: PipCharacter = .puff
     var color: PipColor = .butter
+    /// The person's "Pip daydreams" setting (#58).
+    var daydreams: Bool = true
 
     var shape: SoftShape.Kind {
         switch character {

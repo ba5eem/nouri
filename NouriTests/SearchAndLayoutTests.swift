@@ -109,6 +109,70 @@ final class PipLookDecodingTests: XCTestCase {
     }
 }
 
+/// Settings #55–#62.
+final class ProfileSettingsTests: XCTestCase {
+    func testOldProfilesGetFriendlyDefaults() throws {
+        let p = try JSONDecoder().decode(Profile.self, from: Data(#"{"age":40}"#.utf8))
+        XCTAssertFalse(p.remindersPaused)
+        XCTAssertEqual(p.waterReminderCount, 4)
+        XCTAssertTrue(p.pipDaydreams)
+        XCTAssertTrue(p.hapticsEnabled)
+        XCTAssertTrue(p.showWater)
+        XCTAssertFalse(p.simpleToday)
+        XCTAssertEqual(p.weekStart, .system)
+        XCTAssertTrue(p.backupReminders)
+        XCTAssertNil(p.lastBackupAt)
+    }
+
+    func testSettingsRoundTrip() throws {
+        var p = Profile()
+        p.weekStart = .monday
+        p.remindersPaused = true
+        p.lastBackupAt = Date(timeIntervalSince1970: 1_800_000_000)
+        let back = try JSONDecoder().decode(Profile.self, from: JSONEncoder().encode(p))
+        XCTAssertEqual(back, p)
+    }
+
+    func testWeekStart() {
+        var p = Profile()
+        p.weekStart = .monday
+        XCTAssertEqual(p.weekCalendar.firstWeekday, 2)
+        p.weekStart = .sunday
+        XCTAssertEqual(p.weekCalendar.firstWeekday, 1)
+        p.weekStart = .system
+        XCTAssertEqual(p.weekCalendar.firstWeekday, Calendar.current.firstWeekday)
+    }
+
+    func testWaterTimesSpreadEvenly() {
+        var p = Profile()
+        XCTAssertEqual(p.waterTimes.map { $0.hour * 60 + $0.minute }, [600, 750, 900, 1050], "default: 10, 12:30, 3, 5:30")
+        p.waterReminderCount = 2
+        p.waterFromMinute = 540
+        p.waterUntilMinute = 1140
+        XCTAssertEqual(p.waterTimes.map { $0.hour * 60 + $0.minute }, [540, 1140])
+        p.waterReminderCount = 6
+        XCTAssertEqual(p.waterTimes.count, 6)
+        p.waterUntilMinute = 300  // before "from": collapses to one time instead of going backwards
+        XCTAssertEqual(p.waterTimes.map { $0.hour * 60 + $0.minute }, [540])
+    }
+
+    func testBackupNudge() {
+        var p = Profile()
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertFalse(p.needsBackupNudge(hasMeals: false, now: now), "nothing to back up yet")
+        XCTAssertTrue(p.needsBackupNudge(hasMeals: true, now: now))
+        p.lastBackupAt = now.addingTimeInterval(-10 * 86_400)
+        XCTAssertFalse(p.needsBackupNudge(hasMeals: true, now: now))
+        p.lastBackupAt = now.addingTimeInterval(-40 * 86_400)
+        XCTAssertTrue(p.needsBackupNudge(hasMeals: true, now: now))
+        p.backupNudgeSnoozedAt = now.addingTimeInterval(-3 * 86_400)
+        XCTAssertFalse(p.needsBackupNudge(hasMeals: true, now: now))
+        p.backupNudgeSnoozedAt = nil
+        p.backupReminders = false
+        XCTAssertFalse(p.needsBackupNudge(hasMeals: true, now: now))
+    }
+}
+
 final class ScreenClampTests: XCTestCase {
     func testBubbleStaysOnScreen() {
         XCTAssertEqual(ScreenClamp.shift(midX: 200, width: 100, screenWidth: 400), 0)
