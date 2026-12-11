@@ -62,6 +62,13 @@ struct MeView: View {
                     Text("Nouri works offline. Nothing you log leaves this phone unless you export it.")
                         .font(Typo.callout).foregroundStyle(Palette.ink2)
                 }
+
+                // Plain-language disclaimer, always the last thing in Me (#115).
+                Section("Health disclaimer") {
+                    Text(HealthDisclaimer.text)
+                        .font(Typo.caption).foregroundStyle(Palette.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .scrollContentBackground(.hidden)
             .background(Palette.canvas)
@@ -672,4 +679,22 @@ private struct ReminderRow: View {
         change(&r)
         store.profile.reminders[meal.rawValue] = r
     }
+}
+
+/// Shown at the bottom of Me (#115). Wording to be reviewed by a lawyer before release.
+enum HealthDisclaimer {
+    static let text = """
+    Nouri is for general information and enjoyment only. It isn’t medical, nutrition or dietary advice, and it \
+    doesn’t diagnose, treat or prevent any condition. Calorie estimates, daily amounts, eating patterns, water \
+    amounts and Pip’s answers are general estimates from public guidelines and food data. They may be incomplete \
+    or wrong, and they may not suit you.
+
+    Nouri makes no promises or guarantees, express or implied, about the accuracy, completeness or results of any \
+    information in the app. You use it at your own risk, and Nouri and its makers aren’t liable for decisions \
+    you make based on it.
+
+    Talk to a doctor or registered dietitian before changing how you eat, especially if you’re pregnant or \
+    breastfeeding, under 18, have a medical condition or an eating disorder, or take medication. In an emergency, \
+    call your local emergency number.
+    """
 }
