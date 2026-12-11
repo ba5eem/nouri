@@ -53,7 +53,7 @@ struct LearnView: View {
                             VStack(alignment: .leading, spacing: Spacing.s) {
                                 ZStack {
                                     RoundedRectangle(cornerRadius: 18, style: .continuous).fill(video.color.opacity(0.45))
-                                    SoftShape(kind: video.shape, seed: UInt64(video.id)).fill(video.color)
+                                    SoftShape(kind: video.shape, seed: video.id.shapeSeed).fill(video.color)
                                         .frame(width: 54, height: 54)
                                     Image(systemName: "play.fill")
                                         .font(.system(size: 16, weight: .bold))

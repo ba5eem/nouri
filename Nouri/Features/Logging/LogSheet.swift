@@ -75,8 +75,10 @@ struct LogSheet: View {
                     Menu {
                         Button { showCamera = true } label: { Label("Take a photo", systemImage: "camera") }
                         Button { showLibrary = true } label: { Label("Choose a photo", systemImage: "photo.on.rectangle") }
-                        Divider()
-                        Button { skip() } label: { Label("Didn’t eat \(meal.name.lowercased())", systemImage: "moon.zzz") }
+                        if MealLog.entry(for: meal, on: day, in: entries)?.canSkip ?? true {
+                            Divider()
+                            Button { skip() } label: { Label("Didn’t eat \(meal.name.lowercased())", systemImage: "moon.zzz") }
+                        }
                     } label: { Image(systemName: "ellipsis.circle") }
                     .accessibilityLabel("More ways to log")
                 }
@@ -243,7 +245,7 @@ struct LogSheet: View {
             }
             ForEach(drafts) { draft in
                 HStack(spacing: Spacing.m) {
-                    GroupShapeView(group: draft.food.group, seed: UInt64(draft.food.id))
+                    GroupShapeView(group: draft.food.group, seed: draft.food.id.shapeSeed)
                         .frame(width: 34, height: 34)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(draft.food.name).font(Typo.headline).foregroundStyle(Palette.ink).lineLimit(2)

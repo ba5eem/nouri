@@ -167,7 +167,7 @@ struct EditMealSheet: View {
             ForEach(entry.sortedFoods) { food in
                 Button { editingFood = food } label: {
                     HStack(spacing: Spacing.m) {
-                        GroupShapeView(group: food.nutrients.dominantGroup ?? .other, seed: UInt64(food.foodID), slab: false)
+                        GroupShapeView(group: food.nutrients.dominantGroup ?? .other, seed: food.foodID.shapeSeed, slab: false)
                             .frame(width: 26, height: 26)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(food.name).font(Typo.headline).foregroundStyle(Palette.ink)

@@ -1,45 +1,87 @@
 import XCTest
 @testable import Nouri
 
-/// Ask Pip (#76) and Pip personalities (#77).
+/// Ask Pip (#76, #87) and Pip personalities (#77).
 final class AskPipTests: XCTestCase {
     private let targets = PlateTargets.fallback  // vegetables 2, fruit 1.5, protein 5
 
-    func testVeggiesTone() {
-        let none = AskPip.answer(.vegetables, total: .zero, targets: targets, character: .puff)
-        XCTAssertEqual(none.tone, .open)
-        XCTAssertTrue(none.text.hasPrefix("Ooh, ideas!"))
-        XCTAssertTrue(none.detail.contains("0 of 2"), none.detail)
+    private func foods(_ n: Nutrients, meals: [Meal] = [.lunch]) -> DayEvidence {
+        DayEvidence(kind: .foods, total: n, foodCount: 2, mealsWithFoods: meals)
+    }
 
-        let some = AskPip.answer(.vegetables, total: Nutrients(vegetables: 1), targets: targets, character: .pebble)
+    func testVeggiesTone() {
+        let little = AskPip.answer(.vegetables, day: foods(Nutrients(fruit: 1)), targets: targets, character: .puff)
+        XCTAssertEqual(little.tone, .open)
+        XCTAssertTrue(little.text.hasPrefix("Ooh, ideas!"))
+        XCTAssertTrue(little.detail.contains("0 of 2 cup-equivalents"), little.detail)
+        XCTAssertTrue(little.detail.contains("lunch"), little.detail)
+
+        let some = AskPip.answer(.vegetables, day: foods(Nutrients(vegetables: 1)), targets: targets, character: .pebble)
         XCTAssertEqual(some.tone, .partway)
         XCTAssertTrue(some.text.hasPrefix("Steady progress."))
 
-        let plenty = AskPip.answer(.vegetables, total: Nutrients(vegetables: 2.5), targets: targets, character: .heart)
+        let plenty = AskPip.answer(.vegetables, day: foods(Nutrients(vegetables: 2.5)), targets: targets, character: .heart)
         XCTAssertEqual(plenty.tone, .plenty)
+        XCTAssertTrue(plenty.text.contains("recorded"), plenty.text)
+    }
+
+    func testNoAmountsMeansNoClaims() {
+        let empty = AskPip.answer(.roundOut, day: DayEvidence(kind: .nothing), targets: targets, character: .puff)
+        XCTAssertTrue(empty.text.contains("Nothing recorded today"), empty.text)
+        let photo = AskPip.answer(.fruit, day: DayEvidence(kind: .noAmounts, slotsWithoutAmounts: 1), targets: targets, character: .blossom)
+        XCTAssertTrue(photo.text.contains("photo or note"), photo.text)
+        XCTAssertFalse(photo.text.contains("Nothing recorded"), "a photo-only day isn't an empty day (#87)")
+        XCTAssertEqual(photo.tone, .open)
+        let skipped = AskPip.answer(.protein, day: DayEvidence(kind: .skippedOnly, skippedSlots: 1), targets: targets, character: .heart)
+        XCTAssertTrue(skipped.text.contains("No foods recorded"), skipped.text)
+    }
+
+    func testProteinUnitsAreSpelledOut() {
+        let answer = AskPip.answer(.protein, day: foods(Nutrients(protein: 2)), targets: targets, character: .pebble)
+        XCTAssertTrue(answer.detail.contains("ounce-equivalents of protein foods (not grams of protein)"), answer.detail)
+        XCTAssertEqual(AskPip.Question.protein.text, "Protein foods?")
+    }
+
+    func testTargetBasisIsNamed() {
+        let general = AskPip.answer(.fruit, day: foods(Nutrients(fruit: 1)), targets: targets, character: .puff)
+        XCTAssertTrue(general.detail.contains("general daily amounts"), general.detail)
+        var mine = targets
+        mine.isPersonal = true
+        let personal = AskPip.answer(.fruit, day: foods(Nutrients(fruit: 1)), targets: mine, character: .puff)
+        XCTAssertTrue(personal.detail.contains("your daily amounts"), personal.detail)
+    }
+
+    func testPhotoOnlySlotsAreMentionedButNotCounted() {
+        var day = foods(Nutrients(fruit: 1))
+        day.slotsWithoutAmounts = 1
+        let answer = AskPip.answer(.fruit, day: day, targets: targets, character: .puff)
+        XCTAssertTrue(answer.detail.contains("aren’t counted"), answer.detail)
     }
 
     func testRoundOutSuggestsTheGroupWithMostRoom() {
         let total = Nutrients(fruit: 1.5, vegetables: 2, grains: 5, protein: 1, dairy: 3)
-        let answer = AskPip.answer(.roundOut, total: total, targets: targets, character: .blossom)
+        let answer = AskPip.answer(.roundOut, day: foods(total), targets: targets, character: .blossom)
         XCTAssertEqual(answer.group, .protein)
         XCTAssertTrue(answer.text.contains("protein"), answer.text)
     }
 
     func testRoundOutWhenEverythingShowedUp() {
         let total = Nutrients(fruit: 2, vegetables: 3, grains: 6, protein: 6, dairy: 3)
-        let answer = AskPip.answer(.roundOut, total: total, targets: targets, character: .puff)
+        let answer = AskPip.answer(.roundOut, day: foods(total), targets: targets, character: .puff)
         XCTAssertEqual(answer.tone, .plenty)
         XCTAssertNil(answer.group)
     }
 
     func testNeverGuilty() {
-        let words = ["missing", "failed", "bad", "should", "only", "not enough", "behind"]
+        let words = ["missing", "failed", "bad", "should", "not enough", "behind", "only ate"]
+        let days: [DayEvidence] = [DayEvidence(kind: .nothing), DayEvidence(kind: .noAmounts, slotsWithoutAmounts: 2),
+                                   DayEvidence(kind: .skippedOnly, skippedSlots: 1), foods(Nutrients(vegetables: 1)),
+                                   foods(Nutrients(fruit: 3, vegetables: 3, grains: 6, protein: 6, dairy: 3))]
         for character in PipCharacter.allCases {
             for question in AskPip.Question.allCases {
-                for total in [Nutrients.zero, Nutrients(vegetables: 1), Nutrients(fruit: 3, vegetables: 3, grains: 6, protein: 6, dairy: 3)] {
+                for day in days {
                     for seed in 0..<5 {
-                        let text = AskPip.answer(question, total: total, targets: targets, character: character, seed: seed).text.lowercased()
+                        let text = AskPip.answer(question, day: day, targets: targets, character: character, seed: seed).text.lowercased()
                         for word in words { XCTAssertFalse(text.contains(word), "\(character) \(question): \(text)") }
                     }
                 }

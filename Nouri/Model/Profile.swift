@@ -190,6 +190,7 @@ struct Profile: Codable, Equatable, Sendable {
     var weekStart: WeekStart = .system
     /// A gentle card in Me suggesting an export now and then (#62).
     var backupReminders: Bool = true
+    /// When a backup file was last shared or saved somewhere. Making the file alone doesn’t count (#81).
     var lastBackupAt: Date? = nil
     var backupNudgeSnoozedAt: Date? = nil
     var appearance: Appearance = .light

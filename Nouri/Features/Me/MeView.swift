@@ -11,7 +11,8 @@ struct MeView: View {
     @Query private var myFoods: [PersonalFood]
 
     @State private var pdfURL: URL?
-    @State private var jsonURL: URL?
+    @State private var sharingBackup: SharedFile?
+    @State private var backupStatus: String?
     @State private var confirmErase = false
     @State private var passwordEntry = ""
     @State private var wrongPassword = false
@@ -60,6 +61,12 @@ struct MeView: View {
                 Text("This can’t be undone.")
             }
             .sheet(isPresented: $showSetPassword) { SetPasswordSheet() }
+            .sheet(item: $sharingBackup) { file in
+                ActivityShareSheet(url: file.url) { completed, activity in
+                    finishedSharing(completed: completed, activity: activity, store: store)
+                }
+                .presentationDetents([.medium, .large])
+            }
             .alert("Some exported files couldn’t be removed", isPresented: $eraseProblem) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -337,10 +344,10 @@ struct MeView: View {
             } label: {
                 Label("Export everything (JSON)", systemImage: "curlybraces")
             }
-            Text("The JSON has every meal with its foods, notes, tags and photos, water, favorites, My foods and your profile. The usage log isn’t included. Restore it here or on a new phone.")
+            Text("The JSON has every meal with its foods, notes, tags and photos, water, favorites, My foods and your profile, so anyone you give it to can read them. The usage log isn’t included. Restore it here or on a new phone.")
                 .font(Typo.caption).foregroundStyle(Palette.ink2)
-            if let jsonURL {
-                ShareLink(item: jsonURL) { Label("Share JSON", systemImage: "square.and.arrow.up") }
+            if let backupStatus {
+                Text(backupStatus).font(Typo.caption).foregroundStyle(Palette.ink)
             }
             RestoreButton()
             Toggle("Backup reminders", isOn: $store.profile.backupReminders)
@@ -349,11 +356,22 @@ struct MeView: View {
         }
     }
 
+    /// Prepares the file and opens the share sheet. Only a finished share counts as a backup (#81).
     private func exportJSON(store: ProfileStore) {
-        jsonURL = try? DataExport.makeFile(entries: entries, water: waterSips, favorites: favorites, myFoods: myFoods,
-                                              profile: store.profile)
+        guard let url = try? DataExport.makeFile(entries: entries, water: waterSips, favorites: favorites, myFoods: myFoods,
+                                                 profile: store.profile) else {
+            backupStatus = "The backup file couldn’t be made. Nothing was shared; try again in a moment."
+            return
+        }
         UsageLog.shared.record(.export, "json")
-        if jsonURL != nil { store.profile.lastBackupAt = .now }
+        backupStatus = nil
+        sharingBackup = SharedFile(url: url)
+    }
+
+    private func finishedSharing(completed: Bool, activity: UIActivity.ActivityType?, store: ProfileStore) {
+        if completed { store.profile.lastBackupAt = .now }
+        backupStatus = BackupShare.message(completed: completed, activity: activity)
+        sharingBackup = nil
     }
 
     /// A gentle nudge to keep a copy, since everything lives on this phone (#62).
@@ -391,7 +409,8 @@ struct MeView: View {
         guard MealLog.save(context) else { return }
         // Exported copies made in the app go too, along with their share buttons (#24).
         pdfURL = nil
-        jsonURL = nil
+        sharingBackup = nil
+        backupStatus = nil
         let filesRemoved = ExportFiles.removeAll()
         UsageLog.shared.clear()
         store.reset()

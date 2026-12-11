@@ -13,6 +13,9 @@ struct PipView: View {
     /// Show the occasional thinking bubble. Off for tiny Pips.
     var daydreams: Bool = true
 
+    /// The Pip on the main screens, which a long press can ask about today (#88). Decorative Pips say hello only.
+    var askable: Bool = false
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.pipLook) private var look
     @Environment(\.askPip) private var askPip
@@ -102,15 +105,18 @@ struct PipView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { poke() }
-        .onLongPressGesture(minimumDuration: 0.45) { ask() }
+        .onLongPressGesture(minimumDuration: 0.45) { if canAsk { ask() } else { poke() } }
         .onChange(of: cheer) { _, _ in celebrate() }
         .task(id: daydreams && look.daydreams && size >= 36) { await daydream() }
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint(askPip == nil ? "Say hello to Pip" : "Say hello to Pip. Long press to ask Pip about today.")
+        .accessibilityHint(canAsk ? "Say hello to Pip. Use the Ask Pip action for questions about today." : "Say hello to Pip")
         .accessibilityAction { poke() }
-        .accessibilityAction(named: "Ask Pip") { ask() }
+        .accessibilityActions {
+            // Only offered where it opens the questions.
+            if canAsk { Button("Ask Pip") { ask() } }
+        }
     }
 
     private func poke() {
@@ -130,9 +136,11 @@ struct PipView: View {
         }
     }
 
+    private var canAsk: Bool { askable && askPip != nil }
+
     /// Long press: open Ask Pip (#76), where the app offers it.
     private func ask() {
-        guard let askPip else { poke(); return }
+        guard canAsk, let askPip else { poke(); return }
         taps += 1
         Haptics.drop(amount: 0.8)
         askPip.open()

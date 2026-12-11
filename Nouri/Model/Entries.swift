@@ -45,6 +45,9 @@ final class MealEntry {
 
     var isPhotoOnly: Bool { foods.isEmpty && photo != nil && !skipped }
 
+    /// "Didn't eat" is only for a slot with nothing in it, so it never hides a photo, note or food (#84).
+    var canSkip: Bool { foods.isEmpty && photo == nil && leftoverPhoto == nil && note.isEmpty }
+
     /// Share of the whole meal eaten, averaged over its foods.
     var eatenShare: Double {
         guard !foods.isEmpty else { return 1 }

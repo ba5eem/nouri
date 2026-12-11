@@ -33,13 +33,13 @@ struct RestoreButton: View {
 
     private struct IdentifiedFile: Identifiable {
         let id = UUID()
-        let file: DataImport.File
+        let file: DataImport.Plan
     }
 
     private func read(_ url: URL) {
         reading = true
         Task {
-            let outcome = await Task.detached(priority: .userInitiated) { () -> Swift.Result<DataImport.File, Error> in
+            let outcome = await Task.detached(priority: .userInitiated) { () -> Swift.Result<DataImport.Plan, Error> in
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 do { return .success(try DataImport.parse(Data(contentsOf: url))) } catch { return .failure(error) }
@@ -59,7 +59,7 @@ struct RestoreSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(ProfileStore.self) private var profileStore
-    let file: DataImport.File
+    let file: DataImport.Plan
 
     @State private var replace = false
     @State private var restoreProfile = false
@@ -67,6 +67,9 @@ struct RestoreSheet: View {
     @State private var result: DataImport.Result?
 
     private var summary: DataImport.Summary { DataImport.summary(of: file) }
+    /// What restoring would do right now: the same comparison the restore itself uses (#79).
+    private var planned: DataImport.Result { DataImport.preview(file, replace: replace, context: context) }
+    private var canRestore: Bool { replace ? file.canReplace : file.hasRecords }
 
     var body: some View {
         NavigationStack {
@@ -75,7 +78,10 @@ struct RestoreSheet: View {
                     doneSection(result)
                 } else {
                     contentsSection
-                    optionsSection
+                    if file.hasRecords {
+                        optionsSection
+                        plannedSection
+                    }
                 }
             }
             .scrollContentBackground(.hidden)
@@ -86,7 +92,9 @@ struct RestoreSheet: View {
                 if result == nil {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Restore") { if replace { confirmReplace = true } else { run() } }.bold()
+                        Button("Restore") { if replace { confirmReplace = true } else { run() } }
+                            .bold()
+                            .disabled(!canRestore)
                     }
                 } else {
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.bold() }
@@ -96,7 +104,7 @@ struct RestoreSheet: View {
                 Button("Replace", role: .destructive) { run() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Meals and water already here are removed first. Favorites and My foods are kept and merged.")
+                Text(replaceWarning)
             }
             .saveProblemAlert(inSheet: true)
             .onAppear { restoreProfile = summary.hasProfile && !profileStore.profile.isComplete }
@@ -116,9 +124,54 @@ struct RestoreSheet: View {
             if s.favorites > 0 { LabeledContent("Favorites", value: "\(s.favorites)") }
             if s.myFoods > 0 { LabeledContent("My foods", value: "\(s.myFoods)") }
             if let at = s.exportedAt { LabeledContent("Exported", value: at.formatted(date: .abbreviated, time: .shortened)) }
+            if s.invalid > 0 {
+                Label("\(s.invalid) \(s.invalid == 1 ? "record" : "records") couldn’t be read and will be left out",
+                      systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(Palette.ink2)
+            }
         } header: {
             Text("In this backup")
+        } footer: {
+            if !file.hasRecords {
+                Text(s.invalid > 0 ? "Nothing in this backup could be read, so nothing here will change."
+                                   : "This backup is empty, so there’s nothing to restore.")
+            } else if s.usedPhoneTimeZone {
+                Text("This is an older backup without calendar dates. Days were worked out in this phone’s time zone, so a meal saved while travelling may land on a neighboring day.")
+            }
         }
+    }
+
+    private var plannedSection: some View {
+        let p = planned
+        return Section {
+            LabeledContent("New meals", value: "\(p.mealsAdded)")
+            LabeledContent("Foods to add", value: "\(p.foodsAdded)")
+            if p.waterAdded > 0 { LabeledContent("Water splashes", value: "\(p.waterAdded)") }
+            if p.favoritesAdded > 0 { LabeledContent("Favorites", value: "\(p.favoritesAdded)") }
+            if p.myFoodsAdded > 0 { LabeledContent("My foods", value: "\(p.myFoodsAdded)") }
+            if p.skipped > 0 { LabeledContent("Already here, skipped", value: "\(p.skipped)") }
+        } header: {
+            Text("What restoring does")
+        } footer: {
+            notes(p)
+        }
+    }
+
+    @ViewBuilder private func notes(_ r: DataImport.Result) -> some View {
+        let lines = [
+            r.keptBoth > 0 ? "\(r.keptBoth) favorite or food with the same name but different contents is kept as well, marked “from backup”." : nil,
+            r.pinsLeftOff > 0 ? "\(r.pinsLeftOff) photo \(r.pinsLeftOff == 1 ? "pin is" : "pins are") left off: the meal here keeps its own photo, and those pins belong to a different one." : nil,
+            replace && !file.canReplace ? "There are no meals or water in this backup to replace with, so replacing isn’t available." : nil
+        ].compactMap { $0 }
+        if !lines.isEmpty { Text(lines.joined(separator: " ")) }
+    }
+
+    private var replaceWarning: String {
+        var text = "Meals and water already here are removed first. Favorites and My foods are kept and merged."
+        if file.invalid > 0 {
+            text += " \(file.invalid) unreadable \(file.invalid == 1 ? "record" : "records") in the backup will be left out."
+        }
+        return text
     }
 
     private var optionsSection: some View {
@@ -128,7 +181,7 @@ struct RestoreSheet: View {
                 Toggle("Also restore profile and settings", isOn: $restoreProfile)
             }
         } footer: {
-            Text(replace ? "Everything in the backup replaces the meals and water here."
+            Text(replace ? "The backup’s meals and water replace the ones here. Your profile changes only if you turn that on, and only after the meals are saved."
                          : "Adds the backup to what’s here. Anything already on this phone is recognized and skipped, so restoring twice is safe. The settings password is never in a backup.")
         }
     }
@@ -137,16 +190,19 @@ struct RestoreSheet: View {
         Section {
             VStack(alignment: .leading, spacing: Spacing.s) {
                 PipView(mood: .delighted, size: 56)
-                Text("All restored").font(Typo.title2).foregroundStyle(Palette.ink)
+                Text(r.invalid > 0 ? "Restored what could be read" : "All restored").font(Typo.title2).foregroundStyle(Palette.ink)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             LabeledContent("New meals", value: "\(r.mealsAdded)")
             LabeledContent("Foods added", value: "\(r.foodsAdded)")
             if r.skipped > 0 { LabeledContent("Already here, skipped", value: "\(r.skipped)") }
+            if r.invalid > 0 { LabeledContent("Couldn’t be read, left out", value: "\(r.invalid)") }
             if r.waterAdded > 0 { LabeledContent("Water splashes", value: "\(r.waterAdded)") }
             if r.favoritesAdded > 0 { LabeledContent("Favorites", value: "\(r.favoritesAdded)") }
             if r.myFoodsAdded > 0 { LabeledContent("My foods", value: "\(r.myFoodsAdded)") }
             if r.profileRestored { Label("Profile and settings restored", systemImage: "checkmark.circle") }
+        } footer: {
+            notes(r)
         }
     }
 

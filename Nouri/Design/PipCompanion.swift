@@ -21,7 +21,7 @@ struct PipCompanion: View {
 
     var body: some View {
         if store.profile.pipEnabled {
-            PipView(mood: PipMood.today(entries), size: size, cheer: cheer)
+            PipView(mood: PipMood.today(entries), size: size, cheer: cheer, askable: true)
         }
     }
 }

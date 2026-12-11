@@ -90,8 +90,8 @@ struct InsightsView: View {
     private var periodTitle: String {
         switch span {
         case .day: return day == today ? "Today" : day.formatted(.dateTime.weekday(.wide).month().day())
-        case .week: return "Average day, last 7 days"
-        case .month: return "Average day, last 30 days"
+        case .week: return "Average recorded day, last 7 days"
+        case .month: return "Average recorded day, last 30 days"
         }
     }
 
@@ -139,10 +139,23 @@ struct InsightsView: View {
                         .accessibilityHint("Shows which foods contributed")
                     }
                 }
-                Text("Tap a food group to see which foods filled it.")
+                Text(evidenceNote + " Tap a food group to see which foods filled it.")
                     .font(Typo.caption).foregroundStyle(Palette.ink2)
             }
         }
+    }
+
+    /// Says what the numbers are built from, so a day without amounts never reads as a zero (#85).
+    private var evidenceNote: String {
+        let foodDays = Set(rangeEntries.filter { !$0.foods.isEmpty }.map(\.dayKey)).count
+        if span == .day {
+            if foodDays > 0 { return "Amounts you recorded." }
+            let other = rangeEntries.contains { $0.photo != nil || !$0.note.isEmpty || $0.skipped }
+            return other ? "No foods with amounts recorded this day, only photos, notes or skipped meals."
+                         : "Nothing recorded this day."
+        }
+        if foodDays == 0 { return "No foods with amounts recorded in this period." }
+        return "Averages use the \(foodDays) \(foodDays == 1 ? "day" : "days") with foods recorded; other days are left out, not counted as zero."
     }
 
     private var energyCard: some View {
@@ -172,7 +185,7 @@ struct InsightsView: View {
                 .frame(height: 22)
                 .accessibilityHidden(true)
                 HStack {
-                    Text("So far").font(Typo.caption).foregroundStyle(Palette.ink2)
+                    Text("Recorded").font(Typo.caption).foregroundStyle(Palette.ink2)
                     Spacer()
                     Text("Your estimated need (DRI)\(targets.isPersonal ? "" : ", general")")
                         .font(Typo.caption).foregroundStyle(Palette.ink2)
@@ -208,18 +221,39 @@ struct InsightsView: View {
 
     private struct DayPoint: Identifiable {
         let day: Date
-        let calories: Double
+        let evidence: DayEvidence
+        /// Days split by gaps, so the line never bridges a day without amounts.
+        let run: Int
         var id: Date { day }
+        var calories: Double? { evidence.hasAmounts ? evidence.total.calories : nil }
     }
 
+    /// One point per day with recorded amounts; days without them are gaps, not zeros (#85).
     private var trendPoints: [DayPoint] {
         let end = span == .day ? day : today
         let count = span == .month ? 30 : 14
-        return (0..<count).reversed().compactMap { offset in
-            guard let d = calendar.date(byAdding: .day, value: -offset, to: end) else { return nil }
-            let kcal = entries.filter { $0.day == d }.reduce(0.0) { $0 + $1.nutrients.calories }
-            return DayPoint(day: d, calories: kcal)
+        let days = (0..<count).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: end) }
+        let evidence = DayEvidence.days(days.map { CivilDay.key(for: $0, calendar: calendar) }, entries: entries)
+        var run = 0
+        var points: [DayPoint] = []
+        for (d, e) in zip(days, evidence) {
+            if !e.hasAmounts { run += 1 }
+            points.append(DayPoint(day: d, evidence: e, run: run))
         }
+        return points
+    }
+
+    private func trendDescription(_ points: [DayPoint]) -> String {
+        let withAmounts = points.filter { $0.calories != nil }
+        let noAmounts = points.filter { $0.evidence.kind == .noAmounts }.count
+        let skipped = points.filter { $0.evidence.kind == .skippedOnly }.count
+        let nothing = points.filter { $0.evidence.kind == .nothing }.count
+        var parts = ["\(withAmounts.count) of \(points.count) days have amounts recorded"]
+        if noAmounts > 0 { parts.append("\(noAmounts) only photos or notes") }
+        if skipped > 0 { parts.append("\(skipped) only skipped meals") }
+        if nothing > 0 { parts.append("\(nothing) nothing recorded") }
+        if let high = withAmounts.compactMap(\.calories).max() { parts.append("highest \(high.safeInt) kcal") }
+        return parts.joined(separator: ", ") + "."
     }
 
     private var trendCard: some View {
@@ -227,24 +261,28 @@ struct InsightsView: View {
         return Card {
             VStack(alignment: .leading, spacing: Spacing.s) {
                 Text("Trend").font(Typo.title2).foregroundStyle(Palette.ink)
-                Text("Energy per day, last \(points.count) days").font(Typo.caption).foregroundStyle(Palette.ink2)
+                Text("Recorded energy per day, last \(points.count) days. Gaps are days without amounts.")
+                    .font(Typo.caption).foregroundStyle(Palette.ink2)
                 Chart {
                     RuleMark(y: .value("Estimated need", targets.calories))
                         .foregroundStyle(FoodGroup.vegetables.swatch.slab.opacity(0.6))
                         .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
-                    ForEach(points) { p in
-                        LineMark(x: .value("Day", p.day, unit: .day), y: .value("kcal", p.calories))
+                    ForEach(points.filter { $0.calories != nil }) { p in
+                        LineMark(x: .value("Day", p.day, unit: .day), y: .value("kcal", p.calories ?? 0),
+                                 series: .value("Stretch", p.run))
                             .interpolationMethod(.catmullRom)
                             .foregroundStyle(FoodGroup.grains.swatch.slab)
                             .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
-                        PointMark(x: .value("Day", p.day, unit: .day), y: .value("kcal", p.calories))
+                        PointMark(x: .value("Day", p.day, unit: .day), y: .value("kcal", p.calories ?? 0))
                             .foregroundStyle(FoodGroup.grains.swatch.slab)
                             .symbolSize(18)
                     }
                 }
                 .chartYAxis { AxisMarks(position: .leading) }
                 .frame(height: 170)
-                .accessibilityLabel("Energy per day chart")
+                .chartXScale(domain: (points.first?.day ?? today)...(points.last?.day ?? today))
+                .accessibilityLabel("Recorded energy per day")
+                .accessibilityValue(trendDescription(points))
             }
         }
     }
@@ -254,9 +292,13 @@ struct InsightsView: View {
         let top = counts.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.prefix(5)
         return Card {
             VStack(alignment: .leading, spacing: Spacing.s) {
-                Text("Favorites").font(Typo.title2).foregroundStyle(Palette.ink)
+                Text("Most logged").font(Typo.title2).foregroundStyle(Palette.ink)
+                    .accessibilityAddTraits(.isHeader)
                 if top.isEmpty {
-                    Text("Your most-enjoyed foods will show up here.").font(Typo.callout).foregroundStyle(Palette.ink2)
+                    Text("Foods you log most often in this period will show up here.").font(Typo.callout).foregroundStyle(Palette.ink2)
+                } else {
+                    Text("How many times each was logged. Saved favorites live in Me → Favorites and recipes.")
+                        .font(Typo.caption).foregroundStyle(Palette.ink2)
                 }
                 ForEach(Array(top), id: \.key) { name, count in
                     HStack {
@@ -264,7 +306,8 @@ struct InsightsView: View {
                         Spacer()
                         Text("\(count)×").font(Typo.callout.monospacedDigit()).foregroundStyle(Palette.ink2)
                     }
-                    .accessibilityElement(children: .combine)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(name.shortFoodName), logged \(count) \(count == 1 ? "time" : "times")")
                 }
             }
         }

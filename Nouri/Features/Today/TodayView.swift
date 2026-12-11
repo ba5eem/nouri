@@ -16,6 +16,7 @@ struct TodayView: View {
 
     @State private var now = Date.now
     @State private var pipCheer = 0
+    @Environment(\.askPip) private var askPip
     private let clock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
     private var today: Date { Calendar.current.startOfDay(for: now) }
@@ -40,6 +41,7 @@ struct TodayView: View {
                                onSelect: select)
                         .frame(maxWidth: 360)
                         .padding(.horizontal, Spacing.l)
+                    askPipButton
                     limitNote
                     if !profileStore.profile.simpleToday { usualChips }
                     Spacer(minLength: 200)
@@ -93,6 +95,21 @@ struct TodayView: View {
     }
 
     // MARK: Pieces
+
+    /// A visible way into Ask Pip for anyone who doesn't long-press (#88).
+    @ViewBuilder private var askPipButton: some View {
+        if let askPip {
+            Button { askPip.open() } label: {
+                Label("Ask Pip about today", systemImage: "bubble.left.and.text.bubble.right")
+                    .font(Typo.callout.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(Capsule().fill(Palette.surface))
+            }
+            .buttonStyle(PressDownStyle())
+            .foregroundStyle(Palette.ink)
+        }
+    }
 
     private var header: some View {
         HStack(alignment: .center, spacing: Spacing.m) {
@@ -242,7 +259,7 @@ struct TodayView: View {
                 Button {
                     MealLog.unskip(entry, context: context)
                 } label: { Label("Undo “didn’t eat”", systemImage: "arrow.uturn.backward") }
-            } else if currentEntry?.foods.isEmpty ?? true {
+            } else if currentEntry?.canSkip ?? true {
                 Button {
                     Haptics.tick()
                     MealLog.skip(currentMeal, day: today, context: context)

@@ -138,7 +138,7 @@ struct FoodRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Spacing.m) {
-                GroupShapeView(group: food.group, seed: UInt64(food.id), slab: false)
+                GroupShapeView(group: food.group, seed: food.id.shapeSeed, slab: false)
                     .frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(food.name).font(Typo.body).foregroundStyle(Palette.ink).multilineTextAlignment(.leading)

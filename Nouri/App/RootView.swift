@@ -61,7 +61,9 @@ struct RootView: View {
                 CelebrationView(meal: celebration.meal, foods: celebration.foods,
                                 pipEnabled: profileStore.profile.pipEnabled,
                                 onUndo: {
-                                    guard MealLog.undo(celebration.undo, context: context) else { return }
+                                    // Only the banner on screen can undo, and only its own write (#89).
+                                    guard self.celebration?.id == celebration.id,
+                                          MealLog.undo(celebration.undo, context: context) else { return }
                                     withAnimation(Motion.gentle) { self.celebration = nil }
                                 },
                                 onDone: {
@@ -69,7 +71,7 @@ struct RootView: View {
                                     withAnimation(Motion.gentle) { self.celebration = nil }
                                 })
                 .id(celebration.id)
-                .transition(.opacity)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
                 .zIndex(10)
             }
         }

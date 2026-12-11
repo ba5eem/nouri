@@ -2,15 +2,29 @@ import Foundation
 import SwiftData
 import CoreGraphics
 
-/// Restores a Nouri JSON export (#70). Reads every export version (1–4).
-/// Adding a file twice changes nothing: meals, foods and water already on the phone are recognized and skipped.
+/// Restores a Nouri JSON export (#70), in three steps:
+/// 1. `parse` reads any supported export (versions 1–4) into a validated `Plan`. Nothing on the phone changes,
+///    and records that can't be trusted (bad dates, impossible amounts, broken photos) are counted, not kept (#79).
+/// 2. `compare` works out what's new, what's already here and what conflicts, without touching the phone (#80).
+/// 3. `apply` makes exactly those changes in one save, then restores the profile only if that save worked.
+/// The preview and the restore share one comparison, so what the preview says is what happens.
+/// Adding a file twice changes nothing.
 enum DataImport {
-    enum ImportError: LocalizedError {
+    static let supportedVersions = 1...DataExport.schemaVersion
+
+    enum ImportError: LocalizedError, Equatable {
         case notNouri
-        var errorDescription: String? { "This file isn’t a Nouri export." }
+        case newerVersion(Int)
+        var errorDescription: String? {
+            switch self {
+            case .notNouri: return "This file isn’t a Nouri export."
+            case .newerVersion: return "This backup was made by a newer version of Nouri. Update Nouri on this phone, then try again."
+            }
+        }
     }
 
-    // Tolerant shapes: older versions lack some fields.
+    // MARK: - The file as written. Tolerant: older versions lack fields, and one bad record doesn't sink the rest.
+
     struct FileFood: Decodable, Sendable {
         var foodID: Int?
         var name: String?
@@ -26,7 +40,10 @@ enum DataImport {
     }
 
     struct FileMeal: Decodable, Sendable {
-        var date: String
+        /// Calendar date, yyyy-MM-dd (version 2 on).
+        var date: String?
+        /// The first exports wrote the start of the day as a moment instead.
+        var day: Date?
         var meal: String
         var loggedAt: Date?
         var method: String?
@@ -35,7 +52,7 @@ enum DataImport {
         var itemCount: Int?
         var photoJPEG: String?
         var leftoverPhotoJPEG: String?
-        var foods: [FileFood]?
+        var foods: [Lenient<FileFood>]?
     }
 
     struct FileWater: Decodable, Sendable {
@@ -44,16 +61,244 @@ enum DataImport {
         var milliliters: Double?
     }
 
+    /// Decodes a record, or remembers that it couldn't.
+    struct Lenient<T: Decodable & Sendable>: Decodable, Sendable {
+        let value: T?
+        init(from decoder: Decoder) throws {
+            value = try? T(from: decoder)
+        }
+    }
+
     struct File: Decodable, Sendable {
         var app: String?
         var schemaVersion: Int?
         var exportedAt: Date?
         var profile: Profile?
-        var meals: [FileMeal]?
-        var water: [FileWater]?
-        var favorites: [DataExport.ExportedFavorite]?
-        var myFoods: [DataExport.ExportedPersonalFood]?
+        var meals: [Lenient<FileMeal>]?
+        var water: [Lenient<FileWater>]?
+        var favorites: [Lenient<DataExport.ExportedFavorite>]?
+        var myFoods: [Lenient<DataExport.ExportedPersonalFood>]?
+
+        enum CodingKeys: String, CodingKey {
+            case app, schemaVersion, exportedAt, profile, meals, water, favorites, myFoods
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            app = try? c.decodeIfPresent(String.self, forKey: .app)
+            schemaVersion = try? c.decodeIfPresent(Int.self, forKey: .schemaVersion)
+            exportedAt = try? c.decodeIfPresent(Date.self, forKey: .exportedAt)
+            profile = try? c.decodeIfPresent(Profile.self, forKey: .profile)
+            meals = try? c.decodeIfPresent([Lenient<FileMeal>].self, forKey: .meals)
+            water = try? c.decodeIfPresent([Lenient<FileWater>].self, forKey: .water)
+            favorites = try? c.decodeIfPresent([Lenient<DataExport.ExportedFavorite>].self, forKey: .favorites)
+            myFoods = try? c.decodeIfPresent([Lenient<DataExport.ExportedPersonalFood>].self, forKey: .myFoods)
+        }
     }
+
+    // MARK: - The validated plan
+
+    struct PlannedFood: Equatable, Sendable {
+        var foodID: Int
+        var name: String
+        var label: String
+        var gramsPerUnit: Double
+        var quantity: Double
+        var eatenFraction: Double
+        var addedAt: Date
+        var tag: CGPoint?
+        var per100g: Nutrients
+    }
+
+    struct PlannedMeal: Equatable, Sendable {
+        var dayKey: Int
+        var meal: Meal
+        var loggedAt: Date
+        var method: String
+        var skipped: Bool
+        var note: String
+        var itemCount: Int
+        var photo: Data?
+        var leftoverPhoto: Data?
+        var foods: [PlannedFood]
+    }
+
+    struct PlannedWater: Equatable, Sendable {
+        var dayKey: Int
+        var at: Date
+        var milliliters: Double
+    }
+
+    struct Plan: Sendable {
+        var version: Int
+        var exportedAt: Date?
+        var profile: Profile?
+        var meals: [PlannedMeal] = []
+        var water: [PlannedWater] = []
+        var favorites: [DataExport.ExportedFavorite] = []
+        var myFoods: [DataExport.ExportedPersonalFood] = []
+        /// Records left out because they couldn't be read or didn't make sense.
+        var invalid = 0
+        /// Older backups stored moments, not calendar dates; those were read in this phone's time zone.
+        var usedPhoneTimeZone = false
+
+        var hasRecords: Bool { !meals.isEmpty || !water.isEmpty || !favorites.isEmpty || !myFoods.isEmpty }
+        /// Replacing needs meals or water to replace with: an empty or unreadable file never wipes the diary.
+        var canReplace: Bool { !meals.isEmpty || !water.isEmpty }
+    }
+
+    // MARK: - Reading
+
+    static func parse(_ data: Data, now: Date = .now) throws -> Plan {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let file = try decoder.decode(File.self, from: data)
+        return try plan(from: file, now: now)
+    }
+
+    static func plan(from file: File, now: Date = .now) throws -> Plan {
+        guard file.app == "Nouri" || (file.app == nil && file.meals != nil) else { throw ImportError.notNouri }
+        let version = file.schemaVersion ?? 1
+        if version > supportedVersions.upperBound { throw ImportError.newerVersion(version) }
+        guard supportedVersions.contains(version) else { throw ImportError.notNouri }
+
+        var plan = Plan(version: version, exportedAt: file.exportedAt, profile: file.profile)
+        for raw in file.meals ?? [] {
+            guard let item = raw.value, let meal = validMeal(item, plan: &plan, now: now) else { plan.invalid += 1; continue }
+            plan.meals.append(meal)
+        }
+        for raw in file.water ?? [] {
+            guard let w = raw.value, let sip = validWater(w, plan: &plan, now: now) else { plan.invalid += 1; continue }
+            plan.water.append(sip)
+        }
+        for raw in file.favorites ?? [] {
+            guard let f = raw.value, validFavorite(f) else { plan.invalid += 1; continue }
+            plan.favorites.append(f)
+        }
+        for raw in file.myFoods ?? [] {
+            guard let f = raw.value, validPersonalFood(f) else { plan.invalid += 1; continue }
+            plan.myFoods.append(f)
+        }
+        return plan
+    }
+
+    /// "2026-12-07" → 20261207, only for a real calendar date in a sensible year.
+    static func key(for date: String, now: Date = .now) -> Int? {
+        let parts = date.split(separator: "-").map { Int($0) }
+        guard parts.count == 3, let y = parts[0], let m = parts[1], let d = parts[2],
+              (1...12).contains(m), (1...31).contains(d) else { return nil }
+        let key = y * 10_000 + m * 100 + d
+        return isRealDay(key, now: now) ? key : nil
+    }
+
+    /// Rejects February 30th and dates far outside a diary's life.
+    static func isRealDay(_ key: Int, now: Date = .now) -> Bool {
+        guard CivilDay.isPlausible(key, now: now), let start = CivilDay.start(of: key) else { return false }
+        return CivilDay.key(for: start) == key
+    }
+
+    private static func finite(_ value: Double, in range: ClosedRange<Double>) -> Bool {
+        value.isFinite && range.contains(value)
+    }
+
+    static func isSensible(_ n: Nutrients) -> Bool {
+        [n.calories, n.fruit, n.vegetables, n.grains, n.protein, n.dairy, n.saturatedFat, n.addedSugar]
+            .allSatisfy { finite($0, in: 0...100_000) }
+    }
+
+    private static func photo(_ base64: String?) -> (data: Data?, broken: Bool) {
+        guard let base64, !base64.isEmpty else { return (nil, false) }
+        guard let data = Data(base64Encoded: base64), !data.isEmpty else { return (nil, true) }
+        return (data, false)
+    }
+
+    private static func validMeal(_ item: FileMeal, plan: inout Plan, now: Date) -> PlannedMeal? {
+        guard let meal = Meal(rawValue: item.meal) else { return nil }
+        let dayKey: Int
+        if let date = item.date {
+            guard let k = key(for: date, now: now) else { return nil }
+            dayKey = k
+        } else if let day = item.day {
+            dayKey = CivilDay.key(for: day)
+            guard isRealDay(dayKey, now: now) else { return nil }
+            plan.usedPhoneTimeZone = true
+        } else {
+            return nil
+        }
+        guard let start = CivilDay.start(of: dayKey) else { return nil }
+        let main = photo(item.photoJPEG), leftover = photo(item.leftoverPhotoJPEG)
+        // A broken photo makes a broken record: its pins would point at nothing.
+        if main.broken || leftover.broken { return nil }
+        let loggedAt = item.loggedAt ?? start
+        var foods: [PlannedFood] = []
+        for raw in item.foods ?? [] {
+            guard let f = raw.value, let food = validFood(f, fallback: loggedAt) else { return nil }
+            foods.append(food)
+        }
+        let count = item.itemCount ?? 0
+        guard (0...500).contains(count) else { return nil }
+        return PlannedMeal(dayKey: dayKey, meal: meal, loggedAt: loggedAt, method: item.method ?? "",
+                           skipped: item.skipped == true && foods.isEmpty && main.data == nil && (item.note ?? "").isEmpty,
+                           note: item.note ?? "", itemCount: count,
+                           photo: main.data, leftoverPhoto: leftover.data, foods: foods)
+    }
+
+    private static func validFood(_ f: FileFood, fallback: Date) -> PlannedFood? {
+        let quantity = f.quantity ?? 1
+        let label = f.portion ?? Portion.gramsLabel
+        let eaten = f.eatenFraction ?? 1
+        guard finite(quantity, in: 0.001...5_000), finite(eaten, in: 0...1) else { return nil }
+        let gramsPerUnit: Double
+        if label == Portion.gramsLabel { gramsPerUnit = 1 }
+        else if let g = f.gramsPerUnit { gramsPerUnit = g }
+        else if let g = f.grams, g > 0, eaten > 0 { gramsPerUnit = g / (quantity * eaten) }
+        else { gramsPerUnit = 100 }
+        guard finite(gramsPerUnit, in: 0.01...5_000) else { return nil }
+        let per100g: Nutrients
+        if let n = f.per100g { per100g = n }
+        else if let n = f.nutrients, let g = f.grams, g > 0 { per100g = n.scaled(100 / g) }
+        else { per100g = Nutrients() }
+        guard isSensible(per100g) else { return nil }
+        var tag: CGPoint?
+        if let t = f.tag {
+            guard finite(t.x, in: 0...1), finite(t.y, in: 0...1) else { return nil }
+            tag = CGPoint(x: t.x, y: t.y)
+        }
+        let name = f.name.flatMap { $0.isEmpty ? nil : $0 } ?? "Food"
+        return PlannedFood(foodID: f.foodID ?? 0, name: name, label: label, gramsPerUnit: gramsPerUnit,
+                           quantity: quantity, eatenFraction: eaten, addedAt: f.addedAt ?? fallback,
+                           tag: tag, per100g: per100g)
+    }
+
+    private static func validWater(_ w: FileWater, plan: inout Plan, now: Date) -> PlannedWater? {
+        let ml = w.milliliters ?? 0
+        guard finite(ml, in: 0...10_000) else { return nil }
+        let dayKey: Int
+        if let date = w.date {
+            // The calendar date written at export wins over re-reading the moment in this phone's zone.
+            guard let k = key(for: date, now: now) else { return nil }
+            dayKey = k
+        } else {
+            dayKey = CivilDay.key(for: w.at)
+            guard isRealDay(dayKey, now: now) else { return nil }
+            plan.usedPhoneTimeZone = true
+        }
+        return PlannedWater(dayKey: dayKey, at: w.at, milliliters: ml)
+    }
+
+    private static func validFavorite(_ f: DataExport.ExportedFavorite) -> Bool {
+        !f.name.trimmingCharacters(in: .whitespaces).isEmpty && finite(f.servings, in: 0.25...100)
+            && !f.ingredients.isEmpty && f.ingredients.allSatisfy {
+                finite($0.quantity, in: 0.001...5_000) && finite($0.gramsPerUnit, in: 0.01...5_000) && isSensible($0.per100g)
+            }
+    }
+
+    private static func validPersonalFood(_ f: DataExport.ExportedPersonalFood) -> Bool {
+        !f.name.trimmingCharacters(in: .whitespaces).isEmpty && finite(f.servingGrams, in: 0.1...5_000)
+            && [f.groupAmount, f.calories, f.saturatedFat, f.addedSugar].allSatisfy { finite($0, in: 0...100_000) }
+    }
+
+    // MARK: - What's in the file
 
     struct Summary: Equatable, Sendable {
         var meals = 0
@@ -62,179 +307,364 @@ enum DataImport {
         var water = 0
         var favorites = 0
         var myFoods = 0
+        var invalid = 0
         var firstDate: String?
         var lastDate: String?
         var hasProfile = false
         var exportedAt: Date?
+        var usedPhoneTimeZone = false
+    }
+
+    /// Counts only what can actually be restored; `invalid` counts the rest.
+    static func summary(of plan: Plan) -> Summary {
+        let keys = plan.meals.map(\.dayKey).sorted()
+        return Summary(meals: plan.meals.count,
+                       foods: plan.meals.reduce(0) { $0 + $1.foods.count },
+                       photos: plan.meals.reduce(0) { $0 + ($1.photo == nil ? 0 : 1) + ($1.leftoverPhoto == nil ? 0 : 1) },
+                       water: plan.water.count, favorites: plan.favorites.count, myFoods: plan.myFoods.count,
+                       invalid: plan.invalid,
+                       firstDate: keys.first.map(DataExport.dateString), lastDate: keys.last.map(DataExport.dateString),
+                       hasProfile: plan.profile != nil, exportedAt: plan.exportedAt,
+                       usedPhoneTimeZone: plan.usedPhoneTimeZone)
     }
 
     struct Result: Equatable, Sendable {
         var mealsAdded = 0
         var foodsAdded = 0
+        /// Records already on the phone.
         var skipped = 0
+        /// Records in the file that couldn't be used.
+        var invalid = 0
         var waterAdded = 0
         var favoritesAdded = 0
         var myFoodsAdded = 0
+        /// A different favorite or food with the same name was already here; both were kept.
+        var keptBoth = 0
+        /// Photo pins left off because the meal here keeps its own, different photo (#83).
+        var pinsLeftOff = 0
         var profileRestored = false
     }
 
-    static func parse(_ data: Data) throws -> File {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let file = try decoder.decode(File.self, from: data)
-        guard file.app == "Nouri" || file.meals != nil else { throw ImportError.notNouri }
-        return file
+    // MARK: - Comparing with the phone
+
+    /// Fingerprints of what's on the phone, enough to recognize records already here.
+    struct Snapshot: Sendable {
+        struct Slot: Hashable, Sendable {
+            var dayKey: Int
+            var meal: Meal
+        }
+        struct FoodPrint: Equatable, Sendable {
+            var foodID: Int
+            var label: String
+            var quantity: Double
+            var addedAt: Date
+        }
+        struct SlotState: Sendable {
+            var photo: Data?
+            var hasLeftover = false
+            var hasNote = false
+            var hasCount = false
+            var hasMethod = false
+            var foods: [FoodPrint] = []
+        }
+        struct Named: Sendable {
+            var foodID = 0
+            var name: String
+            var print: String
+        }
+        var meals: [Slot: SlotState] = [:]
+        var water: [PlannedWater] = []
+        var favorites: [Named] = []
+        var myFoods: [Named] = []
     }
 
-    static func summary(of file: File) -> Summary {
-        let meals = file.meals ?? []
-        let dates = meals.map(\.date).filter { key(for: $0) != nil }.sorted()
-        return Summary(meals: meals.count,
-                       foods: meals.reduce(0) { $0 + ($1.foods?.count ?? 0) },
-                       photos: meals.reduce(0) { $0 + ($1.photoJPEG == nil ? 0 : 1) + ($1.leftoverPhotoJPEG == nil ? 0 : 1) },
-                       water: file.water?.count ?? 0,
-                       favorites: file.favorites?.count ?? 0,
-                       myFoods: file.myFoods?.count ?? 0,
-                       firstDate: dates.first, lastDate: dates.last,
-                       hasProfile: file.profile != nil, exportedAt: file.exportedAt)
+    struct MealChange: Sendable {
+        var slot: Snapshot.Slot
+        var planIndex: Int
+        var isNew: Bool
+        var setPhoto = false
+        var setLeftover = false
+        var setNote = false
+        var setCount = false
+        var setMethod = false
+        var foods: [Int] = []
+        /// Pins only travel with the photo they were placed on.
+        var keepPins = true
     }
 
-    /// "2026-12-07" → 20261207.
-    static func key(for date: String) -> Int? {
-        let parts = date.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3, (1...12).contains(parts[1]), (1...31).contains(parts[2]), parts[0] > 1900 else { return nil }
-        return parts[0] * 10_000 + parts[1] * 100 + parts[2]
+    struct NamedChange: Sendable {
+        var index: Int
+        var foodID = 0
+        var name: String
     }
 
-    /// Adds the file to the phone (or replaces meals and water first). Nil if the save failed; nothing is kept then.
-    @MainActor
-    static func apply(_ file: File, replace: Bool, restoreProfile: Bool, context: ModelContext,
-                      profileStore: ProfileStore? = nil) -> Result? {
+    struct Changes: Sendable {
+        var meals: [MealChange] = []
+        var water: [Int] = []
+        var favorites: [NamedChange] = []
+        var myFoods: [NamedChange] = []
+        /// Personal-food IDs from the file that mean a different ID here.
+        var idMap: [Int: Int] = [:]
         var result = Result()
+    }
+
+    /// Added to a name when a different record with that name is already here.
+    static let fromBackup = " (from backup)"
+
+    @MainActor
+    static func snapshot(of context: ModelContext, replacingDiary: Bool) -> Snapshot {
+        var s = Snapshot()
+        if !replacingDiary {
+            let entries = ((try? context.fetch(FetchDescriptor<MealEntry>())) ?? []).sorted { $0.loggedAt < $1.loggedAt }
+            for e in entries where e.dayKey > 0 {
+                // If a slot somehow holds two entries, restores fill the newest.
+                s.meals[Snapshot.Slot(dayKey: e.dayKey, meal: e.meal)] = Snapshot.SlotState(
+                    photo: e.photo, hasLeftover: e.leftoverPhoto != nil, hasNote: !e.note.isEmpty,
+                    hasCount: e.itemCount != 0, hasMethod: !e.method.isEmpty,
+                    foods: e.foods.map { .init(foodID: $0.foodID, label: $0.portionLabel, quantity: $0.quantity, addedAt: $0.addedAt) })
+            }
+            s.water = ((try? context.fetch(FetchDescriptor<WaterSip>())) ?? [])
+                .map { PlannedWater(dayKey: $0.dayKey, at: $0.at, milliliters: $0.milliliters) }
+        }
+        s.favorites = ((try? context.fetch(FetchDescriptor<FavoriteMeal>())) ?? []).map { f in
+            Snapshot.Named(name: f.name, print: favoritePrint(servings: f.servings,
+                                                              f.sortedFoods.map { ($0.foodID, $0.portionLabel, $0.quantity, $0.gramsPerUnit) }))
+        }
+        s.myFoods = ((try? context.fetch(FetchDescriptor<PersonalFood>())) ?? []).map {
+            Snapshot.Named(foodID: $0.foodID, name: $0.name,
+                           print: personalPrint(group: $0.groupRaw, label: $0.servingLabel, grams: $0.servingGrams,
+                                                amount: $0.groupAmount, calories: $0.calories,
+                                                saturatedFat: $0.saturatedFat, addedSugar: $0.addedSugar))
+        }
+        return s
+    }
+
+    private static func favoritePrint(servings: Double, _ foods: [(Int, String, Double, Double)]) -> String {
+        rounded(servings) + "|" + foods.map { "\($0.0):\($0.1):\(rounded($0.2)):\(rounded($0.3))" }.joined(separator: ",")
+    }
+
+    private static func personalPrint(group: String, label: String, grams: Double, amount: Double, calories: Double,
+                                      saturatedFat: Double, addedSugar: Double) -> String {
+        [group, label, rounded(grams), rounded(amount), rounded(calories), rounded(saturatedFat), rounded(addedSugar)]
+            .joined(separator: "|")
+    }
+
+    private static func rounded(_ v: Double) -> String { String(format: "%.3f", v) }
+
+    /// The same name, or the name an earlier restore gave it when keeping both.
+    private static func sameName(_ here: String, _ incoming: String) -> Bool {
+        here.caseInsensitiveCompare(incoming) == .orderedSame
+            || here.caseInsensitiveCompare(incoming + fromBackup) == .orderedSame
+    }
+
+    private static func isTaken(_ name: String, among records: [Snapshot.Named]) -> Bool {
+        records.contains { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    private static func samePrint(_ a: Snapshot.FoodPrint, _ b: Snapshot.FoodPrint) -> Bool {
+        a.foodID == b.foodID && a.label == b.label && abs(a.quantity - b.quantity) < 0.001
+            && abs(a.addedAt.timeIntervalSince(b.addedAt)) < 1
+    }
+
+    /// Works out every change without touching the phone. Each record here matches at most one record
+    /// in the file, so two separate splashes or servings stay two, and restoring twice adds nothing.
+    static func compare(_ plan: Plan, with snapshot: Snapshot) -> Changes {
+        var changes = Changes()
+        changes.result.invalid = plan.invalid
+        var s = snapshot
+
+        // My foods first: meals and favorites refer to them by ID.
+        var usedIDs = Set(s.myFoods.map(\.foodID))
+        for (i, f) in plan.myFoods.enumerated() {
+            let print = personalPrint(group: f.group, label: f.servingLabel, grams: f.servingGrams, amount: f.groupAmount,
+                                      calories: f.calories, saturatedFat: f.saturatedFat, addedSugar: f.addedSugar)
+            if let same = s.myFoods.first(where: { sameName($0.name, f.name) && $0.print == print }) {
+                if same.foodID != f.foodID && f.foodID < 0 { changes.idMap[f.foodID] = same.foodID }
+                changes.result.skipped += 1
+                continue
+            }
+            var name = f.name
+            if isTaken(name, among: s.myFoods) {
+                name += fromBackup
+                changes.result.keptBoth += 1
+            }
+            var id = f.foodID
+            if id >= 0 || usedIDs.contains(id) {
+                // That ID means another food here (or isn't a My foods ID at all): give it a new one.
+                id = min(-1, (usedIDs.min() ?? 0) - 1)
+                if f.foodID < 0 { changes.idMap[f.foodID] = id }
+            }
+            usedIDs.insert(id)
+            s.myFoods.append(.init(foodID: id, name: name, print: print))
+            changes.myFoods.append(.init(index: i, foodID: id, name: name))
+            changes.result.myFoodsAdded += 1
+        }
+
+        for (i, m) in plan.meals.enumerated() {
+            let slot = Snapshot.Slot(dayKey: m.dayKey, meal: m.meal)
+            var change = MealChange(slot: slot, planIndex: i, isNew: s.meals[slot] == nil)
+            var here = s.meals[slot] ?? Snapshot.SlotState()
+            if here.photo == nil, let photo = m.photo { here.photo = photo; change.setPhoto = true }
+            if !here.hasLeftover, m.leftoverPhoto != nil { here.hasLeftover = true; change.setLeftover = true }
+            if !here.hasNote, !m.note.isEmpty { here.hasNote = true; change.setNote = true }
+            if !here.hasCount, m.itemCount != 0 { here.hasCount = true; change.setCount = true }
+            if !here.hasMethod, !m.method.isEmpty { here.hasMethod = true; change.setMethod = true }
+            change.keepPins = m.photo != nil && here.photo == m.photo
+            var unmatched = here.foods
+            for (j, f) in m.foods.enumerated() {
+                let print = Snapshot.FoodPrint(foodID: changes.idMap[f.foodID] ?? f.foodID, label: f.label,
+                                               quantity: f.quantity, addedAt: f.addedAt)
+                if let k = unmatched.firstIndex(where: { samePrint($0, print) }) {
+                    unmatched.remove(at: k)
+                    continue
+                }
+                change.foods.append(j)
+                here.foods.append(print)
+                if f.tag != nil && !change.keepPins { changes.result.pinsLeftOff += 1 }
+            }
+            s.meals[slot] = here
+            let fills = change.setPhoto || change.setLeftover || change.setNote || change.setCount || change.setMethod
+            if change.isNew {
+                changes.result.mealsAdded += 1
+            } else if change.foods.isEmpty && !fills {
+                changes.result.skipped += 1
+                continue
+            }
+            changes.result.foodsAdded += change.foods.count
+            changes.meals.append(change)
+        }
+
+        var unmatchedWater = s.water
+        for (i, w) in plan.water.enumerated() {
+            if let k = unmatchedWater.firstIndex(where: {
+                $0.dayKey == w.dayKey && abs($0.at.timeIntervalSince(w.at)) < 1 && abs($0.milliliters - w.milliliters) < 0.5
+            }) {
+                unmatchedWater.remove(at: k)
+                changes.result.skipped += 1
+                continue
+            }
+            changes.water.append(i)
+            changes.result.waterAdded += 1
+        }
+
+        for (i, f) in plan.favorites.enumerated() {
+            let print = favoritePrint(servings: f.servings, f.ingredients.map {
+                (changes.idMap[$0.foodID] ?? $0.foodID, $0.portion, $0.quantity, $0.gramsPerUnit)
+            })
+            if s.favorites.contains(where: { sameName($0.name, f.name) && $0.print == print }) {
+                changes.result.skipped += 1
+                continue
+            }
+            var name = f.name
+            if isTaken(name, among: s.favorites) {
+                name += fromBackup
+                changes.result.keptBoth += 1
+            }
+            s.favorites.append(.init(name: name, print: print))
+            changes.favorites.append(.init(index: i, name: name))
+            changes.result.favoritesAdded += 1
+        }
+        return changes
+    }
+
+    /// What `apply` would do right now, for the preview.
+    @MainActor
+    static func preview(_ plan: Plan, replace: Bool, context: ModelContext) -> Result {
+        compare(plan, with: snapshot(of: context, replacingDiary: replace)).result
+    }
+
+    // MARK: - Applying
+
+    /// Adds the plan to the phone, or replaces meals and water first. Nil when nothing changed:
+    /// a replace with nothing to replace with, or a failed save (rolled back, profile untouched).
+    @MainActor
+    static func apply(_ plan: Plan, replace: Bool, restoreProfile: Bool, context: ModelContext,
+                      profileStore: ProfileStore? = nil) -> Result? {
+        if replace && !plan.canReplace { return nil }
+        let changes = compare(plan, with: snapshot(of: context, replacingDiary: replace))
+        var result = changes.result
+
+        var bySlot: [Snapshot.Slot: MealEntry] = [:]
         if replace {
             for entry in (try? context.fetch(FetchDescriptor<MealEntry>())) ?? [] { context.delete(entry) }
             for sip in (try? context.fetch(FetchDescriptor<WaterSip>())) ?? [] { context.delete(sip) }
+        } else {
+            let entries = ((try? context.fetch(FetchDescriptor<MealEntry>())) ?? []).sorted { $0.loggedAt < $1.loggedAt }
+            for e in entries where e.dayKey > 0 { bySlot[Snapshot.Slot(dayKey: e.dayKey, meal: e.meal)] = e }
         }
-        let existingEntries = replace ? [] : ((try? context.fetch(FetchDescriptor<MealEntry>())) ?? [])
-        var created: [MealEntry] = []
 
-        for item in file.meals ?? [] {
-            guard let key = key(for: item.date), let meal = Meal(rawValue: item.meal),
-                  let day = CivilDay.start(of: key) else { result.skipped += 1; continue }
-            let foods = item.foods ?? []
+        for f in changes.myFoods {
+            let x = plan.myFoods[f.index]
+            let food = PersonalFood(foodID: f.foodID, name: f.name)
+            food.groupRaw = x.group
+            food.servingLabel = x.servingLabel
+            food.servingGrams = x.servingGrams
+            food.groupAmount = x.groupAmount
+            food.calories = x.calories
+            food.saturatedFat = x.saturatedFat
+            food.addedSugar = x.addedSugar
+            food.createdAt = x.createdAt
+            context.insert(food)
+        }
+
+        for change in changes.meals {
+            let m = plan.meals[change.planIndex]
             let entry: MealEntry
-            var isNew = false
-            if let found = (existingEntries + created).filter({ $0.meal == meal && $0.dayKey == key })
-                .max(by: { $0.loggedAt < $1.loggedAt }) {
+            if let found = bySlot[change.slot] {
                 entry = found
             } else {
-                entry = MealEntry(day: day, meal: meal, loggedAt: item.loggedAt ?? day)
+                guard let start = CivilDay.start(of: m.dayKey) else { continue }
+                entry = MealEntry(day: start, meal: m.meal, loggedAt: m.loggedAt)
+                entry.dayKey = m.dayKey
+                entry.skipped = m.skipped
                 context.insert(entry)
-                created.append(entry)
-                isNew = true
+                bySlot[change.slot] = entry
             }
-            // Fill in what the phone doesn't have yet; never overwrite.
-            if entry.photo == nil, let photo = item.photoJPEG.flatMap({ Data(base64Encoded: $0) }) { entry.photo = photo }
-            if entry.leftoverPhoto == nil, let photo = item.leftoverPhotoJPEG.flatMap({ Data(base64Encoded: $0) }) { entry.leftoverPhoto = photo }
-            if entry.note.isEmpty, let note = item.note { entry.note = note }
-            if entry.itemCount == 0, let count = item.itemCount { entry.itemCount = count }
-            if entry.method.isEmpty, let method = item.method { entry.method = method }
-            if isNew, item.skipped == true, foods.isEmpty { entry.skipped = true }
-
-            var unmatched = entry.foods
-            var addedHere = 0
-            for f in foods {
-                let quantity = f.quantity ?? 1
-                let label = f.portion ?? Portion.gramsLabel
-                let addedAt = f.addedAt ?? item.loggedAt ?? day
-                if let i = unmatched.firstIndex(where: { same($0, foodID: f.foodID ?? 0, label: label, quantity: quantity, addedAt: addedAt) }) {
-                    unmatched.remove(at: i)
-                    continue
-                }
-                let food = loggedFood(from: f, label: label, quantity: quantity, addedAt: addedAt)
-                context.insert(food)
-                food.entry = entry
-                addedHere += 1
+            if change.setPhoto { entry.photo = m.photo }
+            if change.setLeftover { entry.leftoverPhoto = m.leftoverPhoto }
+            if change.setNote { entry.note = m.note }
+            if change.setCount { entry.itemCount = m.itemCount }
+            if change.setMethod { entry.method = m.method }
+            for j in change.foods {
+                let f = m.foods[j]
+                let portion = f.label == Portion.gramsLabel ? Portion.gram : Portion(label: f.label, grams: f.gramsPerUnit)
+                let food = Food.snapshot(id: changes.idMap[f.foodID] ?? f.foodID, name: f.name, per100g: f.per100g, portion: portion)
+                let logged = LoggedFood(food: food, portion: portion, quantity: f.quantity, addedAt: f.addedAt,
+                                        tag: change.keepPins ? f.tag : nil)
+                logged.eatenFraction = f.eatenFraction
+                context.insert(logged)
+                logged.entry = entry
             }
-            if !isNew && addedHere > 0 { entry.skipped = false }
-            result.foodsAdded += addedHere
-            if isNew { result.mealsAdded += 1 } else if addedHere == 0 { result.skipped += 1 }
+            // Something real arrived for a slot marked "didn't eat": it isn't skipped any more.
+            if !change.foods.isEmpty || change.setPhoto || change.setNote { entry.skipped = false }
         }
 
-        var existingWater = replace ? [] : ((try? context.fetch(FetchDescriptor<WaterSip>())) ?? [])
-        for w in file.water ?? [] {
-            if let i = existingWater.firstIndex(where: { abs($0.at.timeIntervalSince(w.at)) < 1 }) {
-                existingWater.remove(at: i)
-                continue
-            }
-            context.insert(WaterSip(at: w.at, milliliters: w.milliliters ?? 0))
-            result.waterAdded += 1
+        for i in changes.water {
+            let w = plan.water[i]
+            let sip = WaterSip(at: w.at, milliliters: w.milliliters)
+            sip.dayKey = w.dayKey
+            context.insert(sip)
         }
 
-        let favorites = (try? context.fetch(FetchDescriptor<FavoriteMeal>())) ?? []
-        for fav in file.favorites ?? [] where !favorites.contains(where: {
-            $0.name.caseInsensitiveCompare(fav.name) == .orderedSame && $0.foods.count == fav.ingredients.count
-        }) {
-            let made = FavoriteMeal(name: fav.name, servings: fav.servings, pinned: fav.pinned)
-            made.createdAt = fav.createdAt
+        for f in changes.favorites {
+            let x = plan.favorites[f.index]
+            let made = FavoriteMeal(name: f.name, servings: x.servings, pinned: x.pinned)
+            made.createdAt = x.createdAt
             context.insert(made)
-            for (i, ing) in fav.ingredients.enumerated() {
-                let food = FavoriteFood(foodID: ing.foodID, name: ing.name, portionLabel: ing.portion,
+            for (i, ing) in x.ingredients.enumerated() {
+                let food = FavoriteFood(foodID: changes.idMap[ing.foodID] ?? ing.foodID, name: ing.name, portionLabel: ing.portion,
                                         gramsPerUnit: ing.gramsPerUnit, quantity: ing.quantity, per100g: ing.per100g, order: i)
                 context.insert(food)
                 food.favorite = made
             }
-            result.favoritesAdded += 1
-        }
-
-        let mine = (try? context.fetch(FetchDescriptor<PersonalFood>())) ?? []
-        for f in file.myFoods ?? [] where !mine.contains(where: {
-            $0.foodID == f.foodID || $0.name.caseInsensitiveCompare(f.name) == .orderedSame
-        }) {
-            let food = PersonalFood(foodID: f.foodID < 0 ? f.foodID : PersonalFood.newFoodID(existing: mine), name: f.name)
-            food.groupRaw = f.group
-            food.servingLabel = f.servingLabel
-            food.servingGrams = f.servingGrams
-            food.groupAmount = f.groupAmount
-            food.calories = f.calories
-            food.saturatedFat = f.saturatedFat
-            food.addedSugar = f.addedSugar
-            food.createdAt = f.createdAt
-            context.insert(food)
-            result.myFoodsAdded += 1
         }
 
         guard MealLog.save(context) else { return nil }
-        if restoreProfile, let profile = file.profile, let profileStore {
+        if restoreProfile, let profile = plan.profile, let profileStore {
             profileStore.profile = profile
             ReminderScheduler.refresh(for: profile)
             result.profileRestored = true
         }
         return result
-    }
-
-    private static func same(_ food: LoggedFood, foodID: Int, label: String, quantity: Double, addedAt: Date) -> Bool {
-        food.foodID == foodID && food.portionLabel == label && abs(food.quantity - quantity) < 0.001
-            && abs(food.addedAt.timeIntervalSince(addedAt)) < 1
-    }
-
-    private static func loggedFood(from f: FileFood, label: String, quantity: Double, addedAt: Date) -> LoggedFood {
-        let gramsPerUnit: Double = {
-            if label == Portion.gramsLabel { return 1 }
-            if let g = f.gramsPerUnit, g > 0 { return g }
-            if let g = f.grams, g > 0, quantity > 0 { return g / (quantity * (f.eatenFraction ?? 1)) }
-            return 100
-        }()
-        let per100g: Nutrients = {
-            if let n = f.per100g { return n }
-            if let n = f.nutrients, let g = f.grams, g > 0 { return n.scaled(100 / g) }
-            return Nutrients()
-        }()
-        let portion = label == Portion.gramsLabel ? Portion.gram : Portion(label: label, grams: gramsPerUnit)
-        let food = Food.snapshot(id: f.foodID ?? 0, name: f.name ?? "Food", per100g: per100g, portion: portion)
-        let tag = f.tag.map { CGPoint(x: $0.x, y: $0.y) }
-        let logged = LoggedFood(food: food, portion: portion, quantity: quantity, addedAt: addedAt, tag: tag)
-        logged.eatenFraction = min(1, max(0, f.eatenFraction ?? 1))
-        return logged
     }
 }

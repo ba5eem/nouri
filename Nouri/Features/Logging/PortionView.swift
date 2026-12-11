@@ -153,7 +153,7 @@ struct PortionView: View {
         let biggest = nutrients.plateAmounts().map(\.1).max() ?? 0.5
         return ZStack {
             Circle().fill(Palette.surface)
-            GroupShapeView(group: food.group, seed: UInt64(food.id))
+            GroupShapeView(group: food.group, seed: food.id.shapeSeed)
                 .frame(width: 30 + 50 * sqrt(min(1.6, max(0.18, biggest))))
                 .animation(Motion.bouncy, value: biggest)
         }

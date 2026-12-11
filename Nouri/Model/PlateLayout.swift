@@ -94,3 +94,9 @@ enum PlateLayout {
         return UInt64(year + month + (c.day ?? 0))
     }
 }
+
+extension Int {
+    /// A shape seed for any ID, including the negative IDs of My foods (#78).
+    /// Positive IDs keep the seed they always had.
+    var shapeSeed: UInt64 { UInt64(bitPattern: Int64(self)) }
+}

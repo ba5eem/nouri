@@ -161,11 +161,11 @@ Rules: at most one Display line per screen; no italics except quoted food names 
 **Sheets.** Cream surface, 32 pt corners, a grabber, and detents (medium/large). Content staggers in at 50 ms per item, up to 8 items.
 
 **Celebration moment** (after Done):
-- The sheet melts back into the plate.
-- Shapes drop in sequence: velocity springs, one soft haptic each, a success haptic at the end.
-- Pip chews, and a seeded glow burst appears in that meal's colors (the same meal always produces the same burst).
-- One line of copy is shown. **No numbers.**
-- Total length: 1.2 s or less, and it can't be skipped accidentally because it never blocks.
+- The sheet melts back into the plate, and Pip on Today hops and cheers.
+- A small banner in the meal's color rises above the tab bar: a tiny Pip, the group shapes popping in, "Lunch logged" and one line of copy. **No numbers.**
+- Shapes pop in sequence with one soft haptic each and a success haptic at the end (haptics follow the Me setting; Reduce Motion fades instead).
+- The motion takes 1.2 s or less. The banner never blocks: the app stays usable underneath, and nothing is modal.
+- Undo and a dismiss button stay for about 6 seconds (twice as long with VoiceOver), then the banner slips away. Undo only affects the save it belongs to.
 
 ---
 

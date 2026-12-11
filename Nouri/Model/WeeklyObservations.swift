@@ -34,12 +34,22 @@ enum WeeklyObservations {
         return Array(found.sorted { $0.score > $1.score }.prefix(maximum))
     }
 
-    private static func groups(in entry: MealEntry) -> Set<FoodGroup> {
-        Set(entry.foods.flatMap { $0.nutrients.plateAmounts().map(\.0) }).subtracting([.other])
+    /// A group counts as present once the recorded amount reaches an eighth of a cup- or ounce-equivalent,
+    /// added up in the group's own units. Drawing thresholds play no part (#86).
+    static let presence = 0.125
+
+    static func groups(in nutrients: Nutrients) -> Set<FoodGroup> {
+        Set(FoodGroup.plateGroups.filter { nutrients.amount(for: $0) >= presence })
     }
 
-    private static func daysWith(_ group: FoodGroup, in logged: [MealEntry]) -> Set<Int> {
-        Set(logged.filter { groups(in: $0).contains(group) }.map(\.dayKey))
+    private static func groups(in entry: MealEntry) -> Set<FoodGroup> {
+        groups(in: entry.nutrients)
+    }
+
+    /// Days whose foods, added together, reach the presence amount: several small bits count.
+    static func daysWith(_ group: FoodGroup, in logged: [MealEntry]) -> Set<Int> {
+        let byDay = Dictionary(grouping: logged, by: \.dayKey)
+        return Set(byDay.filter { $0.value.reduce(0) { $0 + $1.nutrients.amount(for: group) } >= presence }.keys)
     }
 
     /// "Vegetables showed up on 5 of the 6 days you logged."
@@ -54,7 +64,7 @@ enum WeeklyObservations {
             ? "\(group.name) showed up every day you logged."
             : "\(group.name) showed up on \(count) of the \(days.count) days you logged."
         return WeeklyNote(id: "group-\(group.rawValue)", text: text, icon: .group(group),
-                           entryIDs: logged.filter { groups(in: $0).contains(group) }.map(\.id),
+                           entryIDs: logged.filter { $0.nutrients.amount(for: group) > 0 }.map(\.id),
                            score: 1 + Double(count) / Double(days.count))
     }
 
@@ -75,14 +85,15 @@ enum WeeklyObservations {
     private static func regularFood(_ logged: [MealEntry]) -> WeeklyNote? {
         var daysByFood: [String: Set<Int>] = [:]
         for entry in logged {
-            for food in entry.foods { daysByFood[food.name, default: []].insert(entry.dayKey) }
+            // Only foods that were eaten: a plate left untouched isn't a regular (#86).
+            for food in entry.foods where food.eatenFraction > 0 { daysByFood[food.name, default: []].insert(entry.dayKey) }
         }
         guard let top = daysByFood.max(by: { ($0.value.count, $1.key) < ($1.value.count, $0.key) }),
               top.value.count >= minimumDays else { return nil }
         let (name, foodDays) = (top.key, top.value)
         let short = name.shortFoodName
         return WeeklyNote(id: "food-\(name)", text: "\(short) was a regular, on \(foodDays.count) days.", icon: .food,
-                           entryIDs: logged.filter { $0.foods.contains { $0.name == name } }.map(\.id),
+                           entryIDs: logged.filter { $0.foods.contains { $0.name == name && $0.eatenFraction > 0 } }.map(\.id),
                            score: 0.9 + Double(foodDays.count) / 20)
     }
 

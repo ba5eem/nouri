@@ -51,7 +51,7 @@ struct TodayPlate: View {
                 }
 
                 if let pipMood {
-                    PipView(mood: pipMood, size: r * 0.4, cheer: pipCheer)
+                    PipView(mood: pipMood, size: r * 0.4, cheer: pipCheer, askable: true)
                         .position(x: r + r * 0.84, y: r + r * 0.8)
                 }
             }

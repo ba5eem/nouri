@@ -12,9 +12,8 @@ struct AskPipSheet: View {
     @State private var cheer = 0
 
     private var todayKey: Int { CivilDay.key(for: .now) }
-    private var total: Nutrients {
-        entries.filter { $0.dayKey == todayKey }.flatMap(\.foods).reduce(Nutrients.zero) { $0 + $1.nutrients }
-    }
+    /// The same view of today that Insights uses (#85, #87).
+    private var today: DayEvidence { DayEvidence(dayKey: todayKey, entries: entries) }
 
     var body: some View {
         NavigationStack {
@@ -66,7 +65,7 @@ struct AskPipSheet: View {
     }
 
     private func ask(_ question: AskPip.Question) {
-        let result = AskPip.answer(question, total: total, targets: profileStore.targets,
+        let result = AskPip.answer(question, day: today, targets: profileStore.targets,
                                    character: look.character, seed: todayKey + (AskPip.Question.allCases.firstIndex(of: question) ?? 0))
         Haptics.tick()
         withAnimation(Motion.bouncy) { answer = result }

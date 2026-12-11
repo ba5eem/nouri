@@ -53,9 +53,31 @@ Not included: the on-device usage log (it holds no meal content) and the setting
 
 ## Restoring
 
-Me → Your data → "Restore from a backup…" reads any version (1–4). It shows what's in the file, then adds it to the
-phone or, if chosen, replaces the meals and water first. Meals, foods (same food, portion, amount and time) and water
-already on the phone are skipped, so restoring the same file twice changes nothing. Favorites and My foods are merged
-by name. The profile is restored only if chosen; the settings password is never in a file.
+Me → Your data → "Restore from a backup…" reads versions 1–4 and refuses newer ones. Nothing on the phone changes until
+the person taps Restore.
+
+1. **Check.** Each record is validated: a real calendar date in a sensible year, a known meal, finite amounts in range,
+   tags inside the photo, and photos that decode. A bad record is counted and left out; it never stops the rest.
+   Version 1 meals carry `day` as a moment instead of `date`; those days are read in the phone's time zone, and the
+   preview says so.
+2. **Preview.** The same comparison the restore uses: new meals and foods, water, favorites and My foods to add,
+   what's already here, records left out, same-name records kept both ways, and photo pins left off.
+3. **Restore.** One save. If it fails, everything is rolled back and the profile is untouched. A replace needs meals or
+   water in the file, so an empty or unreadable backup can never erase the diary.
+
+Matching, so restoring the same file twice changes nothing:
+- Meals by calendar date and slot. Blank fields are filled; nothing on the phone is overwritten.
+- Foods by food ID, portion, amount and time (to the second). Each food here matches one in the file, so two
+  identical servings stay two.
+- Water by calendar date, time (to the second) and amount, one-for-one. The exported `date` wins over the moment.
+- Favorites by name and contents (servings and ingredients). A different favorite with the same name is added as
+  "Name (from backup)".
+- My foods by name and contents. A different food with the same name is added as "Name (from backup)". If its ID
+  already means another food here, it gets a new ID, and restored meals and favorites follow it; logged foods keep
+  their name and nutrition snapshot either way.
+- Photo pins come only with the photo they were placed on. If the meal here keeps a different photo, the pins are left
+  off and the preview says how many.
+
+The profile is restored only if chosen, and only after the diary saves. The settings password is never in a file.
 
 Version 3 had no `favorites` or `myFoods`. Version 2 had no `water` list. Version 1 (before December 2026) had only date, meal, loggedAt and foods.

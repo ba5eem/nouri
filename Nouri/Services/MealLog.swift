@@ -22,7 +22,30 @@ enum MealLog {
         let skipped: Bool
         let method: String
         let loggedAt: Date
+        /// Photo pins of the foods already there, so Undo can put them back with their picture (#82).
+        let pins: [PersistentIdentifier: CGPoint]
+        /// The meal as the write left it. Undo only puts back a field that still looks like this,
+        /// so a later edit is never reverted by a stale Undo (#89).
+        var written: Fields?
         var foods: [LoggedFood]
+
+        struct Fields: Equatable {
+            var photo: Data?
+            var note: String
+            var itemCount: Int
+            var skipped: Bool
+            var method: String
+            var loggedAt: Date
+
+            init(_ entry: MealEntry) {
+                photo = entry.photo
+                note = entry.note
+                itemCount = entry.itemCount
+                skipped = entry.skipped
+                method = entry.method
+                loggedAt = entry.loggedAt
+            }
+        }
 
         init(entry: MealEntry, created: Bool, foods: [LoggedFood] = []) {
             self.entry = entry
@@ -33,12 +56,16 @@ enum MealLog {
             self.skipped = entry.skipped
             self.method = entry.method
             self.loggedAt = entry.loggedAt
+            var pins: [PersistentIdentifier: CGPoint] = [:]
+            for food in entry.foods { if let tag = food.tag { pins[food.persistentModelID] = tag } }
+            self.pins = pins
             self.foods = foods
         }
 
-        func with(foods: [LoggedFood]) -> UndoRecord {
+        func with(foods: [LoggedFood], written entry: MealEntry) -> UndoRecord {
             var copy = self
             copy.foods = foods
+            copy.written = Fields(entry)
             return copy
         }
     }
@@ -87,7 +114,7 @@ enum MealLog {
         entry.loggedAt = now
         guard save(context) else { return nil }
         UsageLog.shared.mealLogged(meal, method: method)
-        return Logged(foods: inserted, undo: before.with(foods: inserted))
+        return Logged(foods: inserted, undo: before.with(foods: inserted, written: entry))
     }
 
     /// "Photo only": a picture with a description and item count, no foods tagged.
@@ -106,11 +133,13 @@ enum MealLog {
         return true
     }
 
-    /// "Did not eat". Only for a slot with nothing logged.
+    /// "Did not eat". Only for a slot with nothing in it: never hides a photo, note or food (#84).
     @discardableResult
     static func skip(_ meal: Meal, day: Date, context: ModelContext) -> Bool {
-        let entry = MealLog.entry(for: meal, on: day, context: context)
-        guard entry.foods.isEmpty else { return false }
+        let all = (try? context.fetch(FetchDescriptor<MealEntry>())) ?? []
+        let existing = MealLog.entry(for: meal, on: day, in: all)
+        guard existing?.canSkip ?? true else { return false }
+        let entry = existing ?? MealLog.entry(for: meal, on: day, context: context)
         entry.skipped = true
         entry.loggedAt = .now
         guard save(context) else { return false }
@@ -146,7 +175,7 @@ enum MealLog {
         entry.loggedAt = now
         guard save(context) else { return nil }
         UsageLog.shared.mealLogged(meal, method: method)
-        return Logged(foods: inserted, undo: before.with(foods: inserted))
+        return Logged(foods: inserted, undo: before.with(foods: inserted, written: entry))
     }
 
     /// Undo a write: removes exactly the foods it added and puts the meal back as it was.
@@ -158,15 +187,27 @@ enum MealLog {
         let entry = record.entry
         if !entry.isDeleted {
             let others = entry.foods.filter { !added.contains($0.persistentModelID) && !$0.isDeleted }
-            if record.createdEntry && others.isEmpty && entry.leftoverPhoto == nil {
+            let now = Fields(entry)
+            let untouched = record.written.map { $0 == now } ?? true
+            if record.createdEntry && others.isEmpty && entry.leftoverPhoto == nil && untouched {
                 context.delete(entry)
             } else {
-                entry.photo = record.photo
-                entry.note = record.note
-                entry.itemCount = record.itemCount
-                entry.skipped = record.skipped
-                entry.method = record.method
-                entry.loggedAt = record.loggedAt
+                let w = record.written ?? now
+                // Each field goes back only if nothing changed it after the write.
+                // The old picture returns with its pins: pins are positions on one particular picture (#82).
+                if record.photo != w.photo && entry.photo == w.photo {
+                    for food in entry.foods where !food.isDeleted && !added.contains(food.persistentModelID) {
+                        let pin = record.pins[food.persistentModelID]
+                        food.tagX = pin.map { Double($0.x) } ?? -1
+                        food.tagY = pin.map { Double($0.y) } ?? -1
+                    }
+                    entry.photo = record.photo
+                }
+                if entry.note == w.note { entry.note = record.note }
+                if entry.itemCount == w.itemCount { entry.itemCount = record.itemCount }
+                if entry.skipped == w.skipped { entry.skipped = record.skipped }
+                if entry.method == w.method { entry.method = record.method }
+                if entry.loggedAt == w.loggedAt { entry.loggedAt = record.loggedAt }
             }
         }
         return save(context)
