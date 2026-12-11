@@ -73,7 +73,7 @@ Meals, water, favorites and personal foods are stored with SwiftData under a ver
 
 Nouri is free, has no ads, collects no data and tracks nothing. See [docs/PRIVACY.md](docs/PRIVACY.md).
 
-Designed and built by Baseem at Cyclebyte LLC: [nouri.cyclebyte.dev/about](https://nouri.cyclebyte.dev/about). If you like this app, get in touch; I can build something for you.
+Designed and built by Cyclebyte LLC: [nouri.cyclebyte.dev/about](https://nouri.cyclebyte.dev/about). If you like this app, get in touch; we can build something for you.
 
 ## License
 

@@ -35,12 +35,12 @@ struct AboutNouriView: View {
             }
 
             Section {
-                Text("Nouri was designed and built by Baseem at Cyclebyte LLC, as an independent project to show what thoughtful software engineering and design can look like.")
+                Text("Nouri was designed and built by Cyclebyte LLC, as an independent project to show what thoughtful software engineering and design can look like.")
                     .font(Typo.body).foregroundStyle(Palette.ink)
-                Text("If you like this app, I’d love to hear from you, and I can build something for you too.")
+                Text("If you like this app, we’d love to hear from you, and we can build something for you too.")
                     .font(Typo.body).foregroundStyle(Palette.ink)
                 Link(destination: Self.developerURL) {
-                    Label("Meet the developer", systemImage: "person.crop.circle")
+                    Label("About Cyclebyte", systemImage: "building.2")
                 }
                 Link(destination: Self.sourceURL) {
                     Label("Source code on GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
