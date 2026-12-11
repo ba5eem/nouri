@@ -92,8 +92,9 @@ struct SearchIndex: Sendable {
             .sorted { a, b in
                 if a.score != b.score { return a.score > b.score }
                 let fa = entries[a.index].food, fb = entries[b.index].food
-                // Lower priority numbers are the basic foods (grains, produce, protein).
-                if fa.priority != fb.priority { return fa.priority < fb.priority }
+                // Lower priority numbers are the basic foods (grains, produce, protein); 0 means unset.
+                let pa = fa.priority > 0 ? fa.priority : Int.max, pb = fb.priority > 0 ? fb.priority : Int.max
+                if pa != pb { return pa < pb }
                 return fa.name.count < fb.name.count
             }
             .prefix(limit)
