@@ -93,7 +93,7 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $showTutorial) { TutorialView() }
         .sheet(isPresented: $askingPip) {
-            AskPipSheet().presentationDetents([.medium, .large])
+            AskPipSheet().presentationDetents([.large])  // every question in view (#107)
         }
         .saveProblemAlert()
         .onAppear {

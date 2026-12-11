@@ -118,6 +118,9 @@ enum WaterLog {
     }
 
     /// Short, playful lines for a splash. Never about amounts.
-    static let wateredCheers = ["All watered! 🌊", "Fully splashed! 🐳", "Hydrated and happy! 💧"]
+    /// Said once, when the drop turns into a wave (#108). No numbers.
+    static let wateredCheers = ["Nice work! You met your water for today.",
+                                "That’s your recommended water for today. Nice work!",
+                                "All watered for today. Nice work!"]
     static let cheers = ["Splash!", "Ahh, refreshing!", "Glug glug!", "Wavy!", "Hydro hero!", "So fresh!", "Drip drop!"]
 }

@@ -268,7 +268,10 @@ extension EnvironmentValues {
 
 /// What Pip daydreams about. What Pip says lives with each character (PipPersonality.swift).
 enum PipLines {
-    static let foods = ["🍓", "🥑", "🍞", "🥕", "🧀", "🍙", "🍌", "🥦", "🍜", "🫐", "🍳", "🥭", "🍕", "🍎"]
+    /// Daydreams are words only; emoji bubbles covered Pip's face (#106).
+    static let foods = ["Strawberries…", "Avocado toast…", "Warm bread…", "Crunchy carrots…", "Cheese…",
+                        "Rice balls…", "Bananas…", "Broccoli trees…", "Noodle soup…", "Blueberries…",
+                        "Eggs and toast…", "Mangoes…", "Pizza night…", "Apples…"]
 }
 
 /// A speech bubble (tap) or a thinking bubble (daydream) above Pip.
@@ -304,12 +307,17 @@ struct PipBubble: View {
                         .offset(x: max(-40, min(40, -shift)), y: 6)
                 }
                 .accessibilityHidden(true)
-        case .think(let food):
+        case .think(let thought):
             VStack(spacing: 2) {
-                Text(food)
-                    .font(.system(size: max(18, min(26, pipSize * 0.32))))
-                    .padding(10)
-                    .background(Circle().fill(Palette.surface).shadow(color: .black.opacity(0.12), radius: 4, y: 2))
+                Text(thought)
+                    .font(.system(size: max(13, min(16, pipSize * 0.2)), weight: .semibold, design: .rounded))
+                    .italic()
+                    .foregroundStyle(Palette.ink2)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(Palette.surface).shadow(color: .black.opacity(0.12), radius: 4, y: 2))
                 Circle().fill(Palette.surface).frame(width: 9, height: 9).offset(x: -10 - shift * 0.6)
                 Circle().fill(Palette.surface).frame(width: 5, height: 5).offset(x: -16 - shift)
             }

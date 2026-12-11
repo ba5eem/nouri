@@ -19,12 +19,13 @@ struct AskPipSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: Spacing.l) {
-                    PipView(mood: answer?.tone == .plenty ? .delighted : .content, size: 88, cheer: cheer, daydreams: false)
-                        .padding(.top, Spacing.l)
+                    PipView(mood: answer?.tone == .plenty ? .delighted : .content, size: 72, cheer: cheer, daydreams: false)
+                        .padding(.top, Spacing.m)
                     answerCard
                     questions
                 }
                 .padding(Spacing.screen)
+                .padding(.bottom, Spacing.xl)
             }
             .background(Palette.canvas)
             .navigationTitle("Ask \(look.character.label)")

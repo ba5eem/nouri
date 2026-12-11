@@ -77,19 +77,34 @@ struct NumberField: View {
     var allowsDecimal: Bool = true
     var prompt: String = "Not set"
     var range: ClosedRange<Double> = 0...100_000
+    /// Optional shared focus, so a screen can offer Next between fields (#104).
+    var focusID: String? = nil
+    var sharedFocus: FocusState<String?>.Binding? = nil
 
     @State private var text = ""
     @State private var invalid = false
-    @FocusState private var focused: Bool
+    @FocusState private var localFocus: Bool
+
+    private var focused: Bool {
+        if let sharedFocus, let focusID { return sharedFocus.wrappedValue == focusID }
+        return localFocus
+    }
+
+    @ViewBuilder private func focusable(_ field: some View) -> some View {
+        if let sharedFocus, let focusID {
+            field.focused(sharedFocus, equals: focusID)
+        } else {
+            field.focused($localFocus)
+        }
+    }
 
     var body: some View {
         HStack {
             Text(title).foregroundStyle(Palette.ink)
             Spacer()
-            TextField(prompt, text: $text)
+            focusable(TextField(prompt, text: $text)
                 .keyboardType(allowsDecimal ? .decimalPad : .numberPad)
-                .multilineTextAlignment(.trailing)
-                .focused($focused)
+                .multilineTextAlignment(.trailing))
                 .frame(maxWidth: 110)
                 .foregroundStyle(invalid ? Color(hex: 0xC66A00) : Palette.ink)
             if !unit.isEmpty {
@@ -108,8 +123,20 @@ struct NumberField: View {
             }
         }
         .onChange(of: focused) { _, isFocused in
-            // Leaving the field: show the last accepted value instead of rejected text.
-            if !isFocused && invalid { invalid = false; text = NumberField.format(value, decimal: allowsDecimal) }
+            if isFocused {
+                // A shown 0 is a stand-in, not something to type after: clear it, and select anything else so
+                // typing replaces it (#104).
+                if value == 0 { text = "" }
+                DispatchQueue.main.async {
+                    UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
+                }
+            } else if invalid {
+                // Leaving the field: show the last accepted value instead of rejected text.
+                invalid = false
+                text = NumberField.format(value, decimal: allowsDecimal)
+            } else if text.isEmpty {
+                text = NumberField.format(value, decimal: allowsDecimal)
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityHint(invalid ? "Enter a number from \(NumberField.format(range.lowerBound, decimal: allowsDecimal)) to \(NumberField.format(range.upperBound, decimal: allowsDecimal))" : "")

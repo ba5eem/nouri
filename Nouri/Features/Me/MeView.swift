@@ -20,6 +20,18 @@ struct MeView: View {
     @State private var showSetPassword = false
     @State private var confirmPhotoCleanup = false
     @State private var eraseProblem = false
+    /// Which profile number field has the keyboard, so Next can move down the list (#104).
+    @FocusState private var profileField: String?
+
+    private var profileFieldOrder: [String] {
+        store.profile.units == .metric ? ["age", "height", "weight"] : ["age", "feet", "inches", "weight"]
+    }
+
+    private var nextProfileField: String? {
+        guard let current = profileField, let index = profileFieldOrder.firstIndex(of: current),
+              index + 1 < profileFieldOrder.count else { return nil }
+        return profileFieldOrder[index + 1]
+    }
 
     var body: some View {
         @Bindable var store = store
@@ -45,6 +57,7 @@ struct MeView: View {
                 Section("About") {
                     LabeledContent("Food data", value: "USDA FNDDS")
                     LabeledContent("Daily amounts", value: "MyPlate · DGA 2020–2025")
+                    LabeledContent("Energy estimate", value: "DRI for Energy, 2023")
                     Text("Nouri works offline. Nothing you log leaves this phone unless you export it.")
                         .font(Typo.callout).foregroundStyle(Palette.ink2)
                 }
@@ -52,7 +65,19 @@ struct MeView: View {
             .scrollContentBackground(.hidden)
             .background(Palette.canvas)
             .navigationTitle("Me")
-            .keyboardDoneButton()
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    if let next = nextProfileField {
+                        Button("Next") { profileField = next }
+                    }
+                    Button("Done") {
+                        profileField = nil
+                        Keyboard.hide()
+                    }
+                    .fontWeight(.bold)
+                }
+            }
             .safeAreaInset(edge: .top, spacing: 0) { summaryBar }
             .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 90) }
             .confirmationDialog("Erase all meals, water, favorites, My foods and your profile?", isPresented: $confirmErase, titleVisibility: .visible) {
@@ -185,7 +210,7 @@ struct MeView: View {
 
     private func aboutSection(store: ProfileStore) -> some View {
         @Bindable var store = store
-        return Section("About you") {
+        return Section {
             Picker("Units", selection: $store.profile.units) {
                 ForEach(UnitSystem.allCases) { Text($0.label).tag($0) }
             }
@@ -200,20 +225,23 @@ struct MeView: View {
             NumberField(title: "Age", value: Binding(
                 get: { store.profile.age.map(Double.init) },
                 set: { store.profile.age = $0.map { $0.safeInt } }
-            ), unit: "years", allowsDecimal: false, range: ProfileLimits.age)
+            ), unit: "years", allowsDecimal: false, range: ProfileLimits.age, focusID: "age", sharedFocus: $profileField)
 
             if store.profile.units == .metric {
                 NumberField(title: "Height", value: $store.profile.heightCm, unit: "cm", allowsDecimal: false,
-                            range: ProfileLimits.heightCm)
-                NumberField(title: "Weight", value: $store.profile.weightKg, unit: "kg", range: ProfileLimits.weightKg)
+                            range: ProfileLimits.heightCm, focusID: "height", sharedFocus: $profileField)
+                NumberField(title: "Weight", value: $store.profile.weightKg, unit: "kg", range: ProfileLimits.weightKg,
+                            focusID: "weight", sharedFocus: $profileField)
             } else {
-                NumberField(title: "Height, feet", value: feetBinding, unit: "ft", allowsDecimal: false, range: 1...8)
+                NumberField(title: "Height, feet", value: feetBinding, unit: "ft", allowsDecimal: false, range: 1...8,
+                            focusID: "feet", sharedFocus: $profileField)
                 NumberField(title: "Height, inches", value: inchesBinding, unit: "in", allowsDecimal: false, prompt: "0",
-                            range: 0...11)
+                            range: 0...11, focusID: "inches", sharedFocus: $profileField)
                 NumberField(title: "Weight", value: Binding(
                     get: { store.profile.weightKg.map { ($0 * 2.20462 * 10).rounded() / 10 } },
                     set: { store.profile.weightKg = $0.map { $0 / 2.20462 } }
-                ), unit: "lb", range: (ProfileLimits.weightKg.lowerBound * 2.20462).rounded()...(ProfileLimits.weightKg.upperBound * 2.20462).rounded())
+                ), unit: "lb", range: (ProfileLimits.weightKg.lowerBound * 2.20462).rounded()...(ProfileLimits.weightKg.upperBound * 2.20462).rounded(),
+                   focusID: "weight", sharedFocus: $profileField)
             }
 
             Picker("Activity", selection: $store.profile.activity) {
@@ -233,6 +261,11 @@ struct MeView: View {
                     }
                 }
             }
+        } header: {
+            Text("About you")
+        } footer: {
+            // Where the number comes from, in plain words (#105).
+            Text("\(store.profile.activity.label): \(store.profile.activity.example)\n\nDaily energy is estimated with the National Academies’ 2023 equations for adults (Dietary Reference Intakes for Energy), from your age, sex, height, weight and activity. Under 19, the 2005 equations are used. It’s an estimate: real needs can differ by a few hundred kcal either way.")
         }
     }
 
@@ -264,7 +297,7 @@ struct MeView: View {
         } header: {
             Text("Plan")
         } footer: {
-            Text("Lose or gain adjusts the estimate by 500 kcal a day. Talk to a health professional before big changes.")
+            Text("\(store.profile.plan.summary) Food-group amounts come from the Dietary Guidelines for Americans 2020–2025. Lose or gain adjusts the estimate by 500 kcal a day. Talk to a health professional before big changes.")
         }
     }
 

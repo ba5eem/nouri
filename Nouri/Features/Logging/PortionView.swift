@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Pick how much: a household portion times how many (in half steps), or typed grams.
+/// Pick how much: a household portion times how many (in quarter steps, #103), or typed grams.
 /// Content only: present it inside a NavigationStack. The caller closes it in `onDone`.
 struct PortionView: View {
     enum Mode: String, CaseIterable, Identifiable {
@@ -112,15 +112,15 @@ struct PortionView: View {
 
         SectionLabel(text: "How many")
         HStack(spacing: Spacing.l) {
-            stepButton("minus", label: "Less") { quantity = max(0.5, quantity - 0.5) }
-                .disabled(quantity <= 0.5)
+            stepButton("minus", label: "Less") { quantity = max(0.25, quantity - 0.25) }
+                .disabled(quantity <= 0.25)
             Text(Fractions.format(quantity))
                 .font(Typo.display(44, relativeTo: .largeTitle))
                 .foregroundStyle(Palette.ink)
                 .frame(minWidth: 80)
                 .contentTransition(.numericText(value: quantity))
                 .accessibilityHidden(true)
-            stepButton("plus", label: "More") { quantity = min(20, quantity + 0.5) }
+            stepButton("plus", label: "More") { quantity = min(20, quantity + 0.25) }
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
@@ -128,8 +128,8 @@ struct PortionView: View {
         .accessibilityValue("\(Fractions.format(quantity)) × \(portion.label)")
         .accessibilityAdjustableAction { direction in
             switch direction {
-            case .increment: quantity = min(20, quantity + 0.5)
-            case .decrement: quantity = max(0.5, quantity - 0.5)
+            case .increment: quantity = min(20, quantity + 0.25)
+            case .decrement: quantity = max(0.25, quantity - 0.25)
             @unknown default: break
             }
         }

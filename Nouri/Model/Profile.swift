@@ -7,22 +7,49 @@ enum Sex: String, Codable, CaseIterable, Identifiable, Sendable {
 }
 
 /// Matches the original app's physicalActivity values.
+/// The four activity levels of the 2023 Dietary Reference Intakes for Energy (#105).
+/// Raw values are kept from the older three choices so saved profiles still load:
+/// "less than 30 min" is inactive, "30–60 min" low active, "more than 60 min" active.
 enum Activity: String, Codable, CaseIterable, Identifiable, Sendable {
-    case lessThan30, between30And60, moreThan60
+    case lessThan30, between30And60, moreThan60, veryActive
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .lessThan30: return "Less than 30 min a day"
-        case .between30And60: return "30–60 min a day"
-        case .moreThan60: return "More than 60 min a day"
+        case .lessThan30: return "Mostly sitting"
+        case .between30And60: return "Lightly active"
+        case .moreThan60: return "Active"
+        case .veryActive: return "Very active"
+        }
+    }
+    /// What a typical day looks like, in plain words.
+    var example: String {
+        switch self {
+        case .lessThan30: return "Everyday tasks only: desk work, errands, light chores."
+        case .between30And60: return "About an hour of walking a day, or a job on your feet."
+        case .moreThan60: return "About two hours of moving a day: a long walk plus a workout, a bike ride or a game of tennis."
+        case .veryActive: return "Hard training most days, like a run plus sports, or heavy physical work."
         }
     }
 }
 
+/// The three patterns the Dietary Guidelines publish with amounts at every calorie level (DGA 2020–2025, Appendix 3).
 enum EatingPlan: String, Codable, CaseIterable, Identifiable, Sendable {
-    case usda, mediterranean
+    case usda, mediterranean, vegetarian
     var id: String { rawValue }
-    var label: String { self == .usda ? "USDA healthy" : "Mediterranean" }
+    var label: String {
+        switch self {
+        case .usda: return "USDA healthy"
+        case .mediterranean: return "Mediterranean"
+        case .vegetarian: return "Vegetarian"
+        }
+    }
+    var summary: String {
+        switch self {
+        case .usda: return "Healthy U.S.-Style: a bit of everything."
+        case .mediterranean: return "Healthy Mediterranean-Style: more fruit and seafood, less dairy."
+        case .vegetarian: return "Healthy Vegetarian: no meat or seafood; protein from eggs, beans, soy, nuts and seeds, with dairy."
+        }
+    }
 }
 
 enum LifeStage: String, Codable, CaseIterable, Identifiable, Sendable {

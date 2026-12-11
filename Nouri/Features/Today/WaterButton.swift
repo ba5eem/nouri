@@ -3,7 +3,7 @@ import SwiftData
 
 /// "I had water": one tap, no numbers. Long press to say how much, or take a splash back.
 /// The drop grows a little with each splash. Once there's been enough water for the day it pops and
-/// leaves a small wave (issue #54). Nothing is ever shown as a number or a target.
+/// leaves a small wave (issue #54), and Nouri says the day's water is met (#108). Never shown as a number.
 struct WaterButton: View {
     @Environment(\.modelContext) private var context
     @Environment(ProfileStore.self) private var profileStore
@@ -32,7 +32,9 @@ struct WaterButton: View {
                 Text(cheer)
                     .font(Typo.caption.weight(.bold))
                     .foregroundStyle(Palette.ink)
-                    .fixedSize()
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 200)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(Capsule().fill(Palette.surface).shadow(color: .black.opacity(0.1), radius: 3, y: 1))
                     .keepOnScreen($cheerShift)
@@ -188,7 +190,7 @@ struct WaterButton: View {
         cheerTask?.cancel()
         withAnimation(reduceMotion ? .easeOut(duration: 0.15) : Motion.bouncy) { cheer = line }
         cheerTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1.6))
+            try? await Task.sleep(for: .seconds(justWatered ? 4 : 1.6))
             guard !Task.isCancelled else { return }
             withAnimation(Motion.gentle) { cheer = nil }
         }

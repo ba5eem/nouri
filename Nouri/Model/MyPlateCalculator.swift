@@ -1,7 +1,7 @@
 import Foundation
 
-/// Daily MyPlate amounts. Ported from the Portion Size `myplate-calculator.js`:
-/// Dietary Reference Intakes EER equations, USDA tables A3-2 (healthy U.S.) and A3-5 (Mediterranean).
+/// Daily MyPlate amounts: an energy estimate (2023 DRI equations for adults, 2005 for ages 3–18) mapped to the
+/// USDA food-pattern tables A3-2 (healthy U.S.), A3-4 (vegetarian) and A3-5 (Mediterranean), DGA 2020–2025.
 struct PlateTargets: Equatable, Sendable {
     var calories: Int
     var fruit: Double
@@ -62,6 +62,30 @@ enum MyPlateCalculator {
         Level(cal: 3200, fruit: 3, veg: 4, grain: 10, protein: 8, dairy: 2.5)
     ]
 
+    /// DGA 2020–2025 Table A3-4, Healthy Vegetarian Dietary Pattern for ages 2 and older (#109).
+    private static let vegetarianLevels: [Level] = [
+        Level(cal: 1000, fruit: 1, veg: 1, grain: 3, protein: 1, dairy: 2),
+        Level(cal: 1200, fruit: 1, veg: 1.5, grain: 4, protein: 1.5, dairy: 2.5),
+        Level(cal: 1400, fruit: 1.5, veg: 1.5, grain: 5, protein: 2, dairy: 2.5),
+        Level(cal: 1600, fruit: 1.5, veg: 2, grain: 5.5, protein: 2.5, dairy: 3),
+        Level(cal: 1800, fruit: 1.5, veg: 2.5, grain: 6.5, protein: 3, dairy: 3),
+        Level(cal: 2000, fruit: 2, veg: 2.5, grain: 6.5, protein: 3.5, dairy: 3),
+        Level(cal: 2200, fruit: 2, veg: 3, grain: 7.5, protein: 3.5, dairy: 3),
+        Level(cal: 2400, fruit: 2, veg: 3, grain: 8.5, protein: 4, dairy: 3),
+        Level(cal: 2600, fruit: 2, veg: 3.5, grain: 9.5, protein: 4.5, dairy: 3),
+        Level(cal: 2800, fruit: 2.5, veg: 3.5, grain: 10.5, protein: 5, dairy: 3),
+        Level(cal: 3000, fruit: 2.5, veg: 4, grain: 10.5, protein: 5.5, dairy: 3),
+        Level(cal: 3200, fruit: 2.5, veg: 4, grain: 10.5, protein: 6, dairy: 3)
+    ]
+
+    private static func levels(for plan: EatingPlan) -> [Level] {
+        switch plan {
+        case .usda: return usdaLevels
+        case .mediterranean: return mediterraneanLevels
+        case .vegetarian: return vegetarianLevels
+        }
+    }
+
     static func targets(for profile: Profile) -> PlateTargets {
         guard let sex = profile.sex, let age = profile.age,
               let heightCm = profile.heightCm, let weightKg = profile.weightKg,
@@ -72,10 +96,14 @@ enum MyPlateCalculator {
         guard age >= 3 else { return .fallback }
 
         let female = sex == .female
-        let pa = activityCoefficient(profile.activity, age: age, female: female)
-        guard let eer = estimatedEnergy(age: age, female: female, kg: weightKg, meters: heightCm / 100, pa: pa) else {
-            return .fallback
+        let estimate: Double?
+        if age >= 19 {
+            estimate = adultEnergy(age: age, female: female, cm: heightCm, kg: weightKg, activity: profile.activity)
+        } else {
+            let pa = activityCoefficient(profile.activity, age: age, female: female)
+            estimate = estimatedEnergy(age: age, female: female, kg: weightKg, meters: heightCm / 100, pa: pa)
         }
+        guard let eer = estimate else { return .fallback }
         var calories = eer.safeInt
 
         switch profile.weightGoal {
@@ -100,10 +128,10 @@ enum MyPlateCalculator {
 
         calories = max(1000, calories)
 
-        let levels = profile.plan == .mediterranean ? mediterraneanLevels : usdaLevels
+        let levels = levels(for: profile.plan)
         let row = levels.first { calories <= $0.cal } ?? levels[levels.count - 1]
         var dairy = row.dairy
-        if profile.plan == .usda {
+        if profile.plan != .mediterranean {  // Tables A3-2 and A3-4 share the age footnote for dairy
             if age >= 3 && age <= 8 { dairy = 2.5 } else if age >= 9 && age <= 18 { dairy = 3 }
         }
 
@@ -120,7 +148,33 @@ enum MyPlateCalculator {
         )
     }
 
-    /// Estimated Energy Requirement, IOM Dietary Reference Intakes (2005), equations for ages 3 and up.
+    /// Estimated Energy Requirement for adults 19 and older, National Academies, Dietary Reference Intakes for Energy
+    /// (2023). Each activity level has its own equation, fitted to doubly labeled water measurements (#105):
+    ///   men:   inactive     753.07 − 10.83·age + 6.50·cm + 14.10·kg
+    ///          low active   581.47 − 10.83·age + 8.30·cm + 14.94·kg
+    ///          active      1004.82 − 10.83·age + 6.52·cm + 15.91·kg
+    ///          very active −517.88 − 10.83·age + 15.61·cm + 19.11·kg
+    ///   women: inactive     584.90 − 7.01·age + 5.72·cm + 11.71·kg
+    ///          low active   575.77 − 7.01·age + 6.60·cm + 12.14·kg
+    ///          active       710.25 − 7.01·age + 6.54·cm + 12.34·kg
+    ///          very active  511.83 − 7.01·age + 9.07·cm + 12.56·kg
+    static func adultEnergy(age: Int, female: Bool, cm: Double, kg: Double, activity: Activity) -> Double? {
+        let c: (Double, Double, Double, Double)  // intercept, age, height, weight
+        switch (female, activity) {
+        case (false, .lessThan30): c = (753.07, 10.83, 6.50, 14.10)
+        case (false, .between30And60): c = (581.47, 10.83, 8.30, 14.94)
+        case (false, .moreThan60): c = (1004.82, 10.83, 6.52, 15.91)
+        case (false, .veryActive): c = (-517.88, 10.83, 15.61, 19.11)
+        case (true, .lessThan30): c = (584.90, 7.01, 5.72, 11.71)
+        case (true, .between30And60): c = (575.77, 7.01, 6.60, 12.14)
+        case (true, .moreThan60): c = (710.25, 7.01, 6.54, 12.34)
+        case (true, .veryActive): c = (511.83, 7.01, 9.07, 12.56)
+        }
+        let value = c.0 - c.1 * Double(age) + c.2 * cm + c.3 * kg
+        return value.isFinite ? value : nil
+    }
+
+    /// Estimated Energy Requirement, IOM Dietary Reference Intakes (2005). Used for ages 3–18 (adults use 2023).
     /// The activity coefficient multiplies only the weight and height terms (#16):
     ///   women 19+:  354 − 6.91·age + PA·(9.36·kg + 726·m)
     ///   men 19+:    662 − 9.53·age + PA·(15.91·kg + 539.6·m)
@@ -145,7 +199,7 @@ enum MyPlateCalculator {
         return value.isFinite ? value : nil
     }
 
-    /// DRI physical-activity coefficients. Nouri's three activity choices map to sedentary, low active and very active.
+    /// 2005 DRI physical-activity coefficients for the 2005 equations: sedentary, low active, active, very active.
     static func activityCoefficient(_ activity: Activity, age: Int, female: Bool) -> Double {
         let table: [Double]
         if age >= 19 {
@@ -156,7 +210,8 @@ enum MyPlateCalculator {
         switch activity {
         case .lessThan30: return table[0]
         case .between30And60: return table[1]
-        case .moreThan60: return table[3]
+        case .moreThan60: return table[2]
+        case .veryActive: return table[3]
         }
     }
 }

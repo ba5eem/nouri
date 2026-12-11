@@ -21,25 +21,25 @@ final class MyPlateCalculatorTests: XCTestCase {
     }
 
     func testAdultFemaleLowActive() {
-        // DRI: 354 − 6.91·30 + 1.12·(9.36·60 + 726·1.65) = 146.7 + 1.12·1759.5 = 2117.3 (#16)
+        // DRI 2023, women low active: 575.77 − 7.01·30 + 6.60·165 + 12.14·60 = 2182.87 (#105)
         let t = MyPlateCalculator.targets(for: profile(.female, age: 30, cm: 165, kg: 60))
-        XCTAssertEqual(t.calories, 2117)
+        XCTAssertEqual(t.calories, 2183)
         XCTAssertEqual(t.fruit, 2)
         XCTAssertEqual(t.vegetables, 3)
         XCTAssertEqual(t.grains, 7)
         XCTAssertEqual(t.protein, 6)
         XCTAssertEqual(t.dairy, 3)
         XCTAssertEqual(t.saturatedFat, 24)
-        XCTAssertEqual(t.addedSugar, 53)
+        XCTAssertEqual(t.addedSugar, 55)
         XCTAssertTrue(t.isPersonal)
     }
 
     func testAdultMaleSedentaryLosingWeight() {
-        // DRI: 662 − 9.53·40 + 1.0·(15.91·80 + 539.6·1.8) = 2524.9 → 2525; −500 = 2025 → 2200 row
+        // DRI 2023, men inactive: 753.07 − 10.83·40 + 6.50·180 + 14.10·80 = 2617.87 → 2618; −500 = 2118 → 2200 row
         var p = profile(.male, age: 40, cm: 180, kg: 80, activity: .lessThan30)
         p.weightGoal = .lose
         let t = MyPlateCalculator.targets(for: p)
-        XCTAssertEqual(t.calories, 2025)
+        XCTAssertEqual(t.calories, 2118)
         XCTAssertEqual(t.grains, 7)
     }
 
@@ -47,14 +47,14 @@ final class MyPlateCalculatorTests: XCTestCase {
         var p = profile(.female, age: 30, cm: 165, kg: 60)
         p.lifeStage = .pregnant
         p.trimester = .third
-        XCTAssertEqual(MyPlateCalculator.targets(for: p).calories, 2117 + 452)
+        XCTAssertEqual(MyPlateCalculator.targets(for: p).calories, 2183 + 452)
     }
 
     func testBreastfeedingSecondHalf() {
         var p = profile(.female, age: 30, cm: 165, kg: 60)
         p.lifeStage = .breastfeeding
         p.breastfeedingStage = .second6months
-        XCTAssertEqual(MyPlateCalculator.targets(for: p).calories, 2117 + 400)
+        XCTAssertEqual(MyPlateCalculator.targets(for: p).calories, 2183 + 400)
     }
 
     func testMediterraneanUsesTableA35() {
@@ -78,8 +78,10 @@ final class MyPlateCalculatorTests: XCTestCase {
     }
 
     func testYoungGirlActive() {
-        // DRI: 135.3 − 30.8·6 + 1.56·(10·20 + 934·1.15) + 20 = 1958.1
-        XCTAssertEqual(MyPlateCalculator.targets(for: profile(.female, age: 6, cm: 115, kg: 20, activity: .moreThan60)).calories, 1958)
+        // DRI 2005: 135.3 − 30.8·6 + 1.31·(10·20 + 934·1.15) + 20 = 1639.6 (active)
+        XCTAssertEqual(MyPlateCalculator.targets(for: profile(.female, age: 6, cm: 115, kg: 20, activity: .moreThan60)).calories, 1640)
+        // 135.3 − 30.8·6 + 1.56·(10·20 + 934·1.15) + 20 = 1958.1 (very active)
+        XCTAssertEqual(MyPlateCalculator.targets(for: profile(.female, age: 6, cm: 115, kg: 20, activity: .veryActive)).calories, 1958)
     }
 
     func testPregnancyIgnoredForMaleProfile() {
@@ -110,13 +112,14 @@ final class MyPlateCalculatorTests: XCTestCase {
     }
 
     func testReferenceValuesAtAgeBoundaries() {
-        // Independently computed from the IOM DRI (2005) EER equations.
+        // Ages 3–18 from the IOM DRI (2005) EER equations; 19 and up from the 2023 DRI equations.
         let fixtures: [(Sex, Int, Double, Double, Activity, Int)] = [
             (.female, 3, 96, 15, .between30And60, 1277),
-            (.female, 8, 126, 25, .moreThan60, 2135),
+            (.female, 8, 126, 25, .moreThan60, 1778),
             (.female, 9, 133, 29, .between30And60, 1660),
-            (.male, 18, 175, 68, .moreThan60, 3821),   // 88.5 − 61.9·18 + 1.42·(26.7·68 + 903·1.75) + 25
-            (.male, 19, 175, 68, .moreThan60, 3480)    // 662 − 9.53·19 + 1.48·(15.91·68 + 539.6·1.75)
+            (.male, 18, 175, 68, .moreThan60, 3278),   // 88.5 − 61.9·18 + 1.26·(26.7·68 + 903·1.75) + 25
+            (.male, 18, 175, 68, .veryActive, 3821),   // same with 1.42
+            (.male, 19, 175, 68, .moreThan60, 3022)    // 1004.82 − 10.83·19 + 6.52·175 + 15.91·68
         ]
         for (sex, age, cm, kg, activity, calories) in fixtures {
             let settings = profile(sex, age: age, cm: cm, kg: kg, activity: activity)
@@ -129,5 +132,35 @@ final class MyPlateCalculatorTests: XCTestCase {
         let t = MyPlateCalculator.targets(for: profile(.male, age: 6, cm: 115, kg: 21))
         XCTAssertEqual(t.dairy, 2.5)
         XCTAssertEqual(t.calories, 1544)
+    }
+
+    func testTallHeavyActiveManFromReport() {
+        // #105: male, 41, 6'3", 274 lb, active, losing. 2005 "very active" gave 4,219.
+        var p = profile(.male, age: 41, cm: 190.5, kg: 274 / 2.20462, activity: .moreThan60)
+        p.weightGoal = .lose
+        XCTAssertEqual(MyPlateCalculator.targets(for: p).calories, 3280)
+        p.activity = .between30And60
+        XCTAssertEqual(MyPlateCalculator.targets(for: p).calories, 3075)
+    }
+
+    func testEveryAdultActivityLevelRises() {
+        for sex in [Sex.female, .male] {
+            let values = Activity.allCases.map {
+                MyPlateCalculator.targets(for: profile(sex, age: 35, cm: 170, kg: 70, activity: $0)).calories
+            }
+            XCTAssertEqual(values, values.sorted(), "\(sex)")
+            XCTAssertEqual(Set(values).count, 4)
+        }
+    }
+
+    func testVegetarianUsesTableA34() {
+        var p = profile(.female, age: 30, cm: 165, kg: 60)
+        p.plan = .vegetarian
+        let t = MyPlateCalculator.targets(for: p)  // 2,183 kcal → 2,200 row
+        XCTAssertEqual(t.vegetables, 3)
+        XCTAssertEqual(t.fruit, 2)
+        XCTAssertEqual(t.grains, 7.5)
+        XCTAssertEqual(t.protein, 3.5)
+        XCTAssertEqual(t.dairy, 3)
     }
 }
