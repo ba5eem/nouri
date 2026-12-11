@@ -69,7 +69,7 @@ struct InsightsView: View {
                     trendCard
                     topFoodsCard
 
-                    Text("Daily amounts follow the Dietary Guidelines for Americans 2020–2025 (MyPlate tables A3-2 and A3-5) and the Dietary Reference Intakes energy equations. Food data from USDA FNDDS. Estimates, not medical advice.")
+                    Text("Daily amounts follow the Dietary Guidelines for Americans 2025–2030, scaled to your energy estimate from the Dietary Reference Intakes (2023), or the eating pattern you chose in Me. Food data from USDA FNDDS. Estimates, not medical advice.")
                         .font(Typo.caption)
                         .foregroundStyle(Palette.ink2)
 
@@ -488,7 +488,8 @@ struct GroupBar: View {
                 SoftShape(kind: group.shape, seed: 4).fill(group.swatch.fill).frame(width: 18, height: 18)
                 Text(group.name).font(Typo.body).foregroundStyle(Palette.ink)
                 Spacer()
-                Text("\(format(amount)) of \(format(target)) \(group.unit)")
+                // Keto and paleo leave some groups out (#112).
+                Text(target > 0 ? "\(format(amount)) of \(format(target)) \(group.unit)" : "\(format(amount)) \(group.unit) · not in your plan")
                     .font(Typo.callout.monospacedDigit()).foregroundStyle(Palette.ink2)
             }
             GeometryReader { geo in
@@ -502,7 +503,7 @@ struct GroupBar: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(group.name)
-        .accessibilityValue("\(format(amount)) of \(format(target)) \(group.unit)")
+        .accessibilityValue(target > 0 ? "\(format(amount)) of \(format(target)) \(group.unit)" : "\(format(amount)) \(group.unit), not in your plan")
     }
 
     private func format(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0...1))) }

@@ -135,6 +135,11 @@ struct TodayView: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
                 .accessibilityAddTraits(.isHeader)
+            if let window = EatingWindowClock.line(for: profileStore.profile, now: now) {
+                Label(window, systemImage: "clock")
+                    .font(Typo.caption.weight(.semibold))
+                    .foregroundStyle(Palette.ink2)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

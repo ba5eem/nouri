@@ -12,13 +12,13 @@ final class AskPipTests: XCTestCase {
     func testVeggiesTone() {
         let little = AskPip.answer(.vegetables, day: foods(Nutrients(fruit: 1)), targets: targets, character: .puff)
         XCTAssertEqual(little.tone, .open)
-        XCTAssertTrue(little.text.hasPrefix("Ooh, ideas!"))
+        XCTAssertTrue(PipCharacter.puff.openers(.open).contains { little.text.hasPrefix($0) }, little.text)
         XCTAssertTrue(little.detail.contains("0 of 2 cup-equivalents"), little.detail)
         XCTAssertTrue(little.detail.contains("lunch"), little.detail)
 
         let some = AskPip.answer(.vegetables, day: foods(Nutrients(vegetables: 1)), targets: targets, character: .pebble)
         XCTAssertEqual(some.tone, .partway)
-        XCTAssertTrue(some.text.hasPrefix("Steady progress."))
+        XCTAssertTrue(PipCharacter.pebble.openers(.partway).contains { some.text.hasPrefix($0) }, some.text)
 
         let plenty = AskPip.answer(.vegetables, day: foods(Nutrients(vegetables: 2.5)), targets: targets, character: .heart)
         XCTAssertEqual(plenty.tone, .plenty)
@@ -98,5 +98,36 @@ final class AskPipTests: XCTestCase {
         }
         XCTAssertEqual(Set(all.map(\.personality)).count, all.count)
         XCTAssertEqual(Set(all.map { $0.opener(.plenty) }).count, all.count)
+    }
+
+    func testOpenersVaryAndNeverStartWithOoh() {
+        for character in PipCharacter.allCases {
+            for tone in [AskPip.Tone.plenty, .partway, .open] {
+                let list = character.openers(tone)
+                XCTAssertGreaterThanOrEqual(Set(list).count, 4, "\(character) \(tone)")
+                XCTAssertFalse(list.contains { $0.lowercased().hasPrefix("ooh") }, "\(character) \(tone)")
+            }
+        }
+        let day = foods(Nutrients(vegetables: 1))
+        let texts = Set((0..<8).map { AskPip.answer(.vegetables, day: day, targets: targets, character: .puff, seed: $0).text })
+        XCTAssertGreaterThan(texts.count, 1, "asking again shouldn't repeat word for word")
+    }
+
+    func testSevenQuestions() {
+        XCTAssertEqual(AskPip.Question.allCases.count, 7)
+        let grains = AskPip.answer(.grains, day: foods(Nutrients(grains: 1)), targets: targets, character: .heart)
+        XCTAssertEqual(grains.group, .grains)
+        let dairy = AskPip.answer(.dairy, day: foods(Nutrients(dairy: 3)), targets: targets, character: .heart)
+        XCTAssertEqual(dairy.tone, .plenty)
+    }
+
+    func testColorfulCountsGroups() {
+        let three = AskPip.answer(.colorful, day: foods(Nutrients(fruit: 1, vegetables: 1, grains: 1)), targets: targets, character: .blossom)
+        XCTAssertEqual(three.tone, .partway)
+        XCTAssertTrue(three.text.contains("3 of 5 food groups"), three.text)
+        let all = AskPip.answer(.colorful, day: foods(Nutrients(fruit: 1, vegetables: 1, grains: 1, protein: 1, dairy: 1)),
+                                targets: targets, character: .blossom)
+        XCTAssertEqual(all.tone, .plenty)
+        XCTAssertTrue(all.text.contains("rainbow"), all.text)
     }
 }

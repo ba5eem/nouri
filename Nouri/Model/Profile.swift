@@ -32,22 +32,56 @@ enum Activity: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// The three patterns the Dietary Guidelines publish with amounts at every calorie level (DGA 2020–2025, Appendix 3).
+/// Eating patterns. The raw value "usda" is kept so saved profiles load; it now means the DGA 2025–2030 (#113).
 enum EatingPlan: String, Codable, CaseIterable, Identifiable, Sendable {
-    case usda, mediterranean, vegetarian
+    case usda, mediterranean, vegetarian, dash, paleo, keto
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .usda: return "USDA healthy"
+        case .usda: return "Dietary Guidelines"
         case .mediterranean: return "Mediterranean"
         case .vegetarian: return "Vegetarian"
+        case .dash: return "DASH"
+        case .paleo: return "Paleo"
+        case .keto: return "Keto"
         }
     }
     var summary: String {
         switch self {
-        case .usda: return "Healthy U.S.-Style: a bit of everything."
-        case .mediterranean: return "Healthy Mediterranean-Style: more fruit and seafood, less dairy."
-        case .vegetarian: return "Healthy Vegetarian: no meat or seafood; protein from eggs, beans, soy, nuts and seeds, with dairy."
+        case .usda:
+            return "Dietary Guidelines for Americans 2025–2030: real food, protein at every meal, full-fat dairy, plenty of vegetables and fruit, whole grains."
+        case .mediterranean:
+            return "Healthy Mediterranean-Style (DGA 2020–2025, Table A3-5): more fruit and seafood, less dairy."
+        case .vegetarian:
+            return "Healthy Vegetarian (DGA 2020–2025, Table A3-4): no meat or seafood; protein from eggs, beans, soy, nuts and seeds, with dairy."
+        case .dash:
+            return "DASH (NIH NHLBI): made to help lower blood pressure. Lots of vegetables, fruit and low-fat dairy, with nuts and beans most days."
+        case .paleo:
+            return "Paleo: no grains or dairy; more vegetables and protein foods. Nouri’s adaptation, not an official pattern."
+        case .keto:
+            return "Keto: no grains and very little fruit; vegetables, protein foods and full-fat dairy. Nouri doesn’t count carbs. Nouri’s adaptation, not an official pattern. Talk to a health professional first, especially if you’re pregnant, have diabetes or kidney disease, or take medication."
+        }
+    }
+}
+
+/// Intermittent fasting as an eating window (#112). It works with any pattern and changes no amounts.
+enum EatingWindow: String, Codable, CaseIterable, Identifiable, Sendable {
+    case off, twelve, ten, eight
+    var id: String { rawValue }
+    var hours: Int? {
+        switch self {
+        case .off: return nil
+        case .twelve: return 12
+        case .ten: return 10
+        case .eight: return 8
+        }
+    }
+    var label: String {
+        switch self {
+        case .off: return "Off"
+        case .twelve: return "12 hours (12:12)"
+        case .ten: return "10 hours (14:10)"
+        case .eight: return "8 hours (16:8)"
         }
     }
 }
@@ -188,6 +222,9 @@ struct Profile: Codable, Equatable, Sendable {
     var weightKg: Double? = nil
     var activity: Activity = .between30And60
     var plan: EatingPlan = .usda
+    /// Intermittent fasting: how long the eating window is, and when it opens (hour of the day) (#112).
+    var eatingWindow: EatingWindow = .off
+    var eatingWindowStartHour: Int = 10
     var lifeStage: LifeStage = .none
     var trimester: Trimester = .first
     var breastfeedingStage: BreastfeedingStage = .first6months
@@ -239,7 +276,7 @@ struct Profile: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case sex, age, heightCm, weightKg, activity, plan, lifeStage, trimester, breastfeedingStage, weightGoal, units
+        case sex, age, heightCm, weightKg, activity, plan, eatingWindow, eatingWindowStartHour, lifeStage, trimester, breastfeedingStage, weightGoal, units
         case pipEnabled, pipCharacter, pipColor, reminders, waterReminders, waterReminderCount, waterFromMinute, waterUntilMinute
         case remindersPaused, pipDaydreams, hapticsEnabled, showWater, simpleToday, weekStart, backupReminders, lastBackupAt
         case backupNudgeSnoozedAt, appearance, showInsights, showLearn, photoRetentionDays, autoRemoveOldPhotos
@@ -255,6 +292,8 @@ struct Profile: Codable, Equatable, Sendable {
         weightKg = try? c.decodeIfPresent(Double.self, forKey: .weightKg)
         activity = (try? c.decodeIfPresent(Activity.self, forKey: .activity)) ?? d.activity
         plan = (try? c.decodeIfPresent(EatingPlan.self, forKey: .plan)) ?? d.plan
+        eatingWindow = (try? c.decodeIfPresent(EatingWindow.self, forKey: .eatingWindow)) ?? d.eatingWindow
+        eatingWindowStartHour = min(23, max(0, (try? c.decodeIfPresent(Int.self, forKey: .eatingWindowStartHour)) ?? d.eatingWindowStartHour))
         lifeStage = (try? c.decodeIfPresent(LifeStage.self, forKey: .lifeStage)) ?? d.lifeStage
         trimester = (try? c.decodeIfPresent(Trimester.self, forKey: .trimester)) ?? d.trimester
         breastfeedingStage = (try? c.decodeIfPresent(BreastfeedingStage.self, forKey: .breastfeedingStage)) ?? d.breastfeedingStage
@@ -320,5 +359,32 @@ struct Profile: Codable, Equatable, Sendable {
         if let last = lastBackupAt, now.timeIntervalSince(last) < 30 * 86_400 { return false }
         if let snoozed = backupNudgeSnoozedAt, now.timeIntervalSince(snoozed) < 14 * 86_400 { return false }
         return true
+    }
+}
+
+/// The eating window in words, for Today and Me (#112). Never a countdown or a warning.
+enum EatingWindowClock {
+    static func hourText(_ hour: Int) -> String {
+        var parts = DateComponents()
+        parts.hour = ((hour % 24) + 24) % 24
+        parts.minute = 0
+        let date = Calendar.current.date(from: parts) ?? .now
+        return date.formatted(date: .omitted, time: .shortened)
+    }
+
+    /// Whether `hour` (0–23) falls inside a window that opens at `start` and lasts `length` hours.
+    static func isOpen(hour: Int, start: Int, length: Int) -> Bool {
+        ((hour - start) % 24 + 24) % 24 < length
+    }
+
+    /// For example "Eating window 10 AM – 6 PM", or "Your eating window opens at 10 AM" when it's closed.
+    static func line(for profile: Profile, now: Date = .now) -> String? {
+        guard let length = profile.eatingWindow.hours else { return nil }
+        let start = profile.eatingWindowStartHour
+        let hour = Calendar.current.component(.hour, from: now)
+        if isOpen(hour: hour, start: start, length: length) {
+            return "Eating window \(hourText(start)) – \(hourText(start + length))"
+        }
+        return "Your eating window opens at \(hourText(start))"
     }
 }

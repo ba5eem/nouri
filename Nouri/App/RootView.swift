@@ -32,6 +32,8 @@ struct RootView: View {
         return NouriTab.allCases.filter { $0 != .insights || profileStore.profile.showInsights }
     }
 
+    @State private var keyboard = KeyboardObserver.shared
+
     var body: some View {
         ZStack {
             Group {
@@ -53,8 +55,11 @@ struct RootView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                NouriTabBar(selection: $tab, tabs: tabs)
-                    .padding(.bottom, 4)
+                // While typing, the tab bar steps aside instead of riding up on the keyboard (#114).
+                if !keyboard.isVisible {
+                    NouriTabBar(selection: $tab, tabs: tabs)
+                        .padding(.bottom, 4)
+                }
             }
 
             if let celebration {

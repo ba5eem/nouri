@@ -1,7 +1,8 @@
 import Foundation
 
-/// Daily MyPlate amounts: an energy estimate (2023 DRI equations for adults, 2005 for ages 3–18) mapped to the
-/// USDA food-pattern tables A3-2 (healthy U.S.), A3-4 (vegetarian) and A3-5 (Mediterranean), DGA 2020–2025.
+/// Daily food-group amounts from an energy estimate (2023 DRI equations for adults, 2005 for ages 3–18).
+/// The default follows the Dietary Guidelines for Americans 2025–2030 (#113); the other patterns are listed
+/// with their sources on `EatingPlan`.
 struct PlateTargets: Equatable, Sendable {
     var calories: Int
     var fruit: Double
@@ -25,13 +26,16 @@ struct PlateTargets: Equatable, Sendable {
         }
     }
 
-    static let fallback = PlateTargets(calories: 1600, fruit: 1.5, vegetables: 2, grains: 5, protein: 5, dairy: 3,
-                                       saturatedFat: 20, addedSugar: 25, isPersonal: false)
+    /// General amounts before the profile is filled in: the DGA 2025–2030 amounts for a 2,000-calorie day.
+    /// Protein foods use 5.5 oz-eq until a weight is known.
+    static let fallback = PlateTargets(calories: 2000, fruit: 2, vegetables: 3, grains: 3, protein: 5.5, dairy: 3,
+                                       saturatedFat: 22, addedSugar: 30, isPersonal: false)
 }
 
 enum MyPlateCalculator {
     private struct Level { let cal: Int; let fruit, veg, grain, protein, dairy: Double }
 
+    /// DGA 2020–2025 Table A3-2, Healthy U.S.-Style. Kept for reference and older tests; no longer offered.
     private static let usdaLevels: [Level] = [
         Level(cal: 1000, fruit: 1, veg: 1, grain: 3, protein: 2, dairy: 2.5),
         Level(cal: 1200, fruit: 1, veg: 1.5, grain: 4, protein: 3, dairy: 2.5),
@@ -78,12 +82,40 @@ enum MyPlateCalculator {
         Level(cal: 3200, fruit: 2.5, veg: 4, grain: 10.5, protein: 6, dairy: 3)
     ]
 
-    private static func levels(for plan: EatingPlan) -> [Level] {
-        switch plan {
-        case .usda: return usdaLevels
-        case .mediterranean: return mediterraneanLevels
-        case .vegetarian: return vegetarianLevels
-        }
+    /// NHLBI DASH eating plan ("What's on Your Plate?" sheets for 1,200, 1,400–1,600, 1,800–2,000 and 2,600 kcal),
+    /// converted from DASH servings using the sheets' serving sizes (#112):
+    /// grains 1 serving = 1 oz-eq; vegetables and fruit 1 serving = ½ cup-eq; dairy 1 serving = 1 cup-eq;
+    /// meat, fish, poultry, eggs 1 serving = 1 oz-eq; nuts, seeds, legumes 1 serving ≈ 2½ oz-eq, spread over the week.
+    /// Ranges use their middle. Rounded to the nearest ½.
+    private static let dashLevels: [Level] = [
+        Level(cal: 1200, fruit: 2, veg: 2, grain: 4.5, protein: 4, dairy: 2.5),     // 4–5, 3–4, 3–4, 2–3, ≤3 + 3/wk
+        Level(cal: 1600, fruit: 2, veg: 2, grain: 5.5, protein: 5, dairy: 2.5),     // 5–6, 3–4, 4, 2–3, ≤3–4 + 3–4/wk
+        Level(cal: 2000, fruit: 2.5, veg: 2.5, grain: 7, protein: 7.5, dairy: 2.5), // 6–8, 4–5, 4–5, 2–3, ≤6 + 4–5/wk
+        Level(cal: 2600, fruit: 3, veg: 3, grain: 10.5, protein: 8.5, dairy: 3)     // 10–11, 5–6, 5–6, 3, ≤6 + 1/day
+    ]
+
+    static func half(_ value: Double) -> Double { (value * 2).rounded() / 2 }
+
+    /// Dietary Guidelines for Americans 2025–2030 (#113). It gives amounts for a 2,000-calorie day, "adjusting as
+    /// needed based on your individual caloric requirements", so they scale with the energy estimate:
+    /// vegetables 3, fruits 2, dairy 3, whole grains 2–4 (3 at 2,000 kcal, kept within 2–4) servings; a serving
+    /// counts as one cup- or ounce-equivalent. Dairy stays at 4 or less. Protein: 1.2 g per kg of body weight (the low end of 1.2–1.6), using no more than
+    /// the weight at a BMI of 25 for the person's height, minus about 8 g per cup of dairy, at about 7 g per
+    /// ounce-equivalent of protein foods.
+    static func guidelines2025(calories: Int, kg: Double, cm: Double) -> (fruit: Double, veg: Double, grain: Double,
+                                                                          protein: Double, dairy: Double) {
+        let scale = Double(calories) / 2000
+        let dairy = min(4, max(1.5, half(3 * scale)))
+        let meters = cm / 100
+        let referenceKg = min(kg, 25 * meters * meters)
+        let proteinGrams = 1.2 * referenceKg
+        let protein = max(2, half((proteinGrams - 8 * dairy) / 7))
+        return (fruit: max(1, half(2 * scale)), veg: max(1, half(3 * scale)), grain: min(4, max(2, half(3 * scale))),
+                protein: protein, dairy: dairy)
+    }
+
+    private static func row(_ levels: [Level], _ calories: Int) -> Level {
+        levels.first { calories <= $0.cal } ?? levels[levels.count - 1]
     }
 
     static func targets(for profile: Profile) -> PlateTargets {
@@ -128,22 +160,41 @@ enum MyPlateCalculator {
 
         calories = max(1000, calories)
 
-        let levels = levels(for: profile.plan)
-        let row = levels.first { calories <= $0.cal } ?? levels[levels.count - 1]
-        var dairy = row.dairy
-        if profile.plan != .mediterranean {  // Tables A3-2 and A3-4 share the age footnote for dairy
-            if age >= 3 && age <= 8 { dairy = 2.5 } else if age >= 9 && age <= 18 { dairy = 3 }
+        let base = guidelines2025(calories: calories, kg: weightKg, cm: heightCm)
+        var fruit = base.fruit, veg = base.veg, grains = base.grain, protein = base.protein, dairy = base.dairy
+        switch profile.plan {
+        case .usda:
+            break
+        case .mediterranean, .vegetarian:
+            let r = row(profile.plan == .mediterranean ? mediterraneanLevels : vegetarianLevels, calories)
+            (fruit, veg, grains, protein, dairy) = (r.fruit, r.veg, r.grain, r.protein, r.dairy)
+            if profile.plan == .vegetarian {  // Table A3-4 shares Table A3-2's age footnote for dairy
+                if age >= 3 && age <= 8 { dairy = 2.5 } else if age >= 9 && age <= 18 { dairy = 3 }
+            }
+        case .dash:
+            let r = row(dashLevels, calories)
+            let scale = calories > 2600 ? Double(calories) / 2600 : 1  // above the last sheet, scale it up
+            (fruit, veg, grains, protein, dairy) = (half(r.fruit * scale), half(r.veg * scale), half(r.grain * scale),
+                                                     half(r.protein * scale), half(r.dairy * scale))
+        case .paleo:
+            // Nouri's adaptation (#112): no grains or dairy; half again as many vegetables and a quarter more protein foods.
+            (veg, grains, protein, dairy) = (half(base.veg * 1.5), 0, half(base.protein * 1.25), 0)
+        case .keto:
+            // Nouri's adaptation (#112): no grains, a little fruit (berries), non-starchy vegetables, protein foods
+            // and full-fat dairy at the guideline amounts. Carbohydrate grams aren't tracked.
+            (fruit, grains) = (0.5, 0)
         }
 
         return PlateTargets(
             calories: calories,
-            fruit: row.fruit,
-            vegetables: row.veg,
-            grains: row.grain,
-            protein: row.protein,
+            fruit: fruit,
+            vegetables: veg,
+            grains: grains,
+            protein: protein,
             dairy: dairy,
             saturatedFat: ((Double(calories) * 0.1 / 9)).safeInt,
-            addedSugar: ((Double(calories) * 0.1 / 4)).safeInt,
+            // DGA 2025–2030: no added sugars are recommended, and no meal over 10 g; three meals' worth is the cap.
+            addedSugar: 30,
             isPersonal: true
         )
     }

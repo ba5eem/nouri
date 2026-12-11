@@ -24,13 +24,14 @@ final class MyPlateCalculatorTests: XCTestCase {
         // DRI 2023, women low active: 575.77 − 7.01·30 + 6.60·165 + 12.14·60 = 2182.87 (#105)
         let t = MyPlateCalculator.targets(for: profile(.female, age: 30, cm: 165, kg: 60))
         XCTAssertEqual(t.calories, 2183)
+        // DGA 2025–2030 amounts scaled by 2,183 / 2,000; protein 1.2 g/kg · 60 kg − 8 g · 3.5 cups dairy, ÷ 7 (#113)
         XCTAssertEqual(t.fruit, 2)
-        XCTAssertEqual(t.vegetables, 3)
-        XCTAssertEqual(t.grains, 7)
-        XCTAssertEqual(t.protein, 6)
-        XCTAssertEqual(t.dairy, 3)
+        XCTAssertEqual(t.vegetables, 3.5)
+        XCTAssertEqual(t.grains, 3.5)
+        XCTAssertEqual(t.protein, 6.5)
+        XCTAssertEqual(t.dairy, 3.5)
         XCTAssertEqual(t.saturatedFat, 24)
-        XCTAssertEqual(t.addedSugar, 55)
+        XCTAssertEqual(t.addedSugar, 30)
         XCTAssertTrue(t.isPersonal)
     }
 
@@ -40,7 +41,7 @@ final class MyPlateCalculatorTests: XCTestCase {
         p.weightGoal = .lose
         let t = MyPlateCalculator.targets(for: p)
         XCTAssertEqual(t.calories, 2118)
-        XCTAssertEqual(t.grains, 7)
+        XCTAssertEqual(t.grains, 3)
     }
 
     func testPregnancyThirdTrimester() {
@@ -162,5 +163,73 @@ final class MyPlateCalculatorTests: XCTestCase {
         XCTAssertEqual(t.grains, 7.5)
         XCTAssertEqual(t.protein, 3.5)
         XCTAssertEqual(t.dairy, 3)
+    }
+
+    func testGuidelines2025ScaleWithEnergyAndWeight() {
+        // #105/#113 reported profile, Active and losing: 3,280 kcal.
+        var p = profile(.male, age: 41, cm: 190.5, kg: 274 / 2.20462, activity: .moreThan60)
+        p.weightGoal = .lose
+        let t = MyPlateCalculator.targets(for: p)
+        XCTAssertEqual(t.vegetables, 5)
+        XCTAssertEqual(t.fruit, 3.5)
+        XCTAssertEqual(t.grains, 4, "whole grains stay within 2–4")
+        XCTAssertEqual(t.dairy, 4, "dairy capped at 4")
+        // Protein uses the BMI-25 weight for 190.5 cm (90.7 kg): 1.2 · 90.7 − 8 · 4 = 76.9 g ÷ 7 ≈ 11
+        XCTAssertEqual(t.protein, 11)
+        XCTAssertEqual(t.addedSugar, 30)
+    }
+
+    func testFallbackIsTheTwoThousandCalorieDay() {
+        let t = PlateTargets.fallback
+        XCTAssertEqual([t.vegetables, t.fruit, t.dairy, t.grains], [3, 2, 3, 3])
+        XCTAssertEqual(t.calories, 2000)
+    }
+
+    func testDashUsesNHLBIServings() {
+        var p = profile(.female, age: 30, cm: 165, kg: 60)  // 2,183 → the 2,600 sheet
+        p.plan = .dash
+        let t = MyPlateCalculator.targets(for: p)
+        XCTAssertEqual([t.fruit, t.vegetables, t.grains, t.protein, t.dairy], [3, 3, 10.5, 8.5, 3])
+        // 584.90 − 7.01·90 + 5.72·140 + 11.71·35 = 1,164.6 → the 1,200 sheet
+        p.activity = .lessThan30
+        p.age = 90
+        p.heightCm = 140
+        p.weightKg = 35
+        let small = MyPlateCalculator.targets(for: p)
+        XCTAssertLessThanOrEqual(small.calories, 1200)
+        XCTAssertEqual(small.grains, 4.5)
+    }
+
+    func testPaleoAndKetoLeaveOutGrains() {
+        var p = profile(.female, age: 30, cm: 165, kg: 60)
+        p.plan = .paleo
+        let paleo = MyPlateCalculator.targets(for: p)
+        XCTAssertEqual(paleo.grains, 0)
+        XCTAssertEqual(paleo.dairy, 0)
+        XCTAssertEqual(paleo.vegetables, 5.5)  // 3.5 · 1.5 = 5.25 → nearest ½, rounding up
+        p.plan = .keto
+        let keto = MyPlateCalculator.targets(for: p)
+        XCTAssertEqual(keto.grains, 0)
+        XCTAssertEqual(keto.fruit, 0.5)
+        XCTAssertEqual(keto.dairy, 3.5)
+    }
+
+    func testOldPlanValuesStillDecode() throws {
+        let json = #"{"plan":"usda","activity":"moreThan60"}"#.data(using: .utf8)!
+        let p = try JSONDecoder().decode(Profile.self, from: json)
+        XCTAssertEqual(p.plan, .usda)
+        XCTAssertEqual(p.eatingWindow, .off)
+        XCTAssertEqual(p.plan.label, "Dietary Guidelines")
+    }
+
+    func testEatingWindowWrapsMidnight() {
+        XCTAssertTrue(EatingWindowClock.isOpen(hour: 12, start: 10, length: 8))
+        XCTAssertFalse(EatingWindowClock.isOpen(hour: 18, start: 10, length: 8))
+        XCTAssertTrue(EatingWindowClock.isOpen(hour: 1, start: 20, length: 8))
+        XCTAssertFalse(EatingWindowClock.isOpen(hour: 4, start: 20, length: 8))
+        var p = Profile()
+        XCTAssertNil(EatingWindowClock.line(for: p))
+        p.eatingWindow = .eight
+        XCTAssertNotNil(EatingWindowClock.line(for: p))
     }
 }

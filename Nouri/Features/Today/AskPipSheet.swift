@@ -10,6 +10,8 @@ struct AskPipSheet: View {
 
     @State private var answer: AskPip.Answer?
     @State private var cheer = 0
+    /// Counts questions asked, so asking again gets a fresh opener (#110).
+    @State private var asked = 0
 
     private var todayKey: Int { CivilDay.key(for: .now) }
     /// The same view of today that Insights uses (#85, #87).
@@ -67,7 +69,8 @@ struct AskPipSheet: View {
 
     private func ask(_ question: AskPip.Question) {
         let result = AskPip.answer(question, day: today, targets: profileStore.targets,
-                                   character: look.character, seed: todayKey + (AskPip.Question.allCases.firstIndex(of: question) ?? 0))
+                                   character: look.character, seed: todayKey + (AskPip.Question.allCases.firstIndex(of: question) ?? 0) + asked)
+        asked += 1
         Haptics.tick()
         withAnimation(Motion.bouncy) { answer = result }
         if result.tone == .plenty { cheer += 1 }

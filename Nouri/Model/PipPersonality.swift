@@ -40,22 +40,28 @@ extension PipCharacter {
         }
     }
 
-    /// How Pip starts an Ask Pip answer.
-    func opener(_ tone: AskPip.Tone) -> String {
+    /// Ways Pip starts an Ask Pip answer. Several per tone so answers don't all sound the same (#110).
+    func openers(_ tone: AskPip.Tone) -> [String] {
         switch (self, tone) {
-        case (.puff, .plenty): return "Woohoo!!"
-        case (.puff, .partway): return "Ooh, nice!"
-        case (.puff, .open): return "Ooh, ideas!"
-        case (.blossom, .plenty): return "Look at you bloom."
-        case (.blossom, .partway): return "Growing nicely."
-        case (.blossom, .open): return "Plenty of room to grow."
-        case (.heart, .plenty): return "So proud of you!"
-        case (.heart, .partway): return "You’re doing lovely!"
-        case (.heart, .open): return "No rush, friend!"
-        case (.pebble, .plenty): return "Nailed it. Calmly."
-        case (.pebble, .partway): return "Steady progress."
-        case (.pebble, .open): return "Still early. Rocks are patient."
+        case (.puff, .plenty): return ["Woohoo!!", "Yesss!", "High five!", "Look at that plate!"]
+        case (.puff, .partway): return ["Nice going!", "Getting there!", "Yum, good start!", "Love it!"]
+        case (.puff, .open): return ["Fresh start!", "Room for fun!", "All to play for!", "Tummy’s open for business!"]
+        case (.blossom, .plenty): return ["Look at you bloom.", "Full bloom today.", "What a garden.", "Beautifully done."]
+        case (.blossom, .partway): return ["Growing nicely.", "Little sprouts already.", "Coming along gently.", "A lovely start."]
+        case (.blossom, .open): return ["Plenty of room to grow.", "A fresh bed to plant.", "The garden is waiting.", "Soft start, no hurry."]
+        case (.heart, .plenty): return ["So proud of you!", "You did it!", "That’s wonderful!", "Big cheers!"]
+        case (.heart, .partway): return ["You’re doing lovely!", "Great going!", "Love what you’ve got so far!", "Sweet start!"]
+        case (.heart, .open): return ["No rush, friend!", "All good, friend!", "Plenty of day left!", "Here for you!"]
+        case (.pebble, .plenty): return ["Nailed it. Calmly.", "Solid.", "Rock-solid day.", "Quietly impressed."]
+        case (.pebble, .partway): return ["Steady progress.", "On track.", "Slow and steady.", "Building up nicely."]
+        case (.pebble, .open): return ["Still early.", "Rocks are patient.", "Plenty of time.", "No rush at all."]
         }
+    }
+
+    /// One opener, chosen by `seed` so the same question on the same day reads the same.
+    func opener(_ tone: AskPip.Tone, seed: Int = 0) -> String {
+        let list = openers(tone)
+        return list[((seed % list.count) + list.count) % list.count]
     }
 }
 
@@ -63,7 +69,7 @@ extension PipCharacter {
 /// Pip only talks about foods recorded with amounts, says so when today has none, and never calls a day short.
 enum AskPip {
     enum Question: String, CaseIterable, Identifiable, Sendable {
-        case vegetables, fruit, protein, roundOut
+        case vegetables, fruit, protein, grains, dairy, colorful, roundOut
 
         var id: String { rawValue }
 
@@ -72,6 +78,9 @@ enum AskPip {
             case .vegetables: return "Have I had enough veggies?"
             case .fruit: return "Fruit today?"
             case .protein: return "Protein foods?"
+            case .grains: return "Grains today?"
+            case .dairy: return "Any dairy yet?"
+            case .colorful: return "How colorful is my plate?"
             case .roundOut: return "What would round out today?"
             }
         }
@@ -81,7 +90,9 @@ enum AskPip {
             case .vegetables: return .vegetables
             case .fruit: return .fruit
             case .protein: return .protein
-            case .roundOut: return nil
+            case .grains: return .grains
+            case .dairy: return .dairy
+            case .colorful, .roundOut: return nil
             }
         }
     }
@@ -172,15 +183,22 @@ enum AskPip {
                 why = "Nothing recorded today yet, so I can’t count anything."
             }
             let suggestion = idea.map { " If you fancy, \($0) could be a tasty start." } ?? ""
-            return Answer(tone: .open, text: character.opener(.open) + " " + why + suggestion,
+            return Answer(tone: .open, text: character.opener(.open, seed: seed) + " " + why + suggestion,
                           detail: "Only foods added to a meal are counted.", group: focus)
         }
+        if question == .colorful { return colorful(day: day, targets: targets, character: character, seed: seed) }
         guard let group = focus else {
             return Answer(tone: .plenty,
-                          text: character.opener(.plenty) + " Every food group shows up in what you’ve recorded today. What a plate!",
+                          text: character.opener(.plenty, seed: seed) + " Every food group shows up in what you’ve recorded today. What a plate!",
                           detail: detail(nil, day: day, targets: targets), group: nil)
         }
         let recorded = day.total.amount(for: group)
+        if targets.amount(for: group) == 0 {
+            // Keto and paleo leave some groups out (#112): nothing to aim for, so no suggestion.
+            return Answer(tone: .partway,
+                          text: character.opener(.partway, seed: seed) + " Your eating pattern leaves out \(phrase(group)), so there’s nothing to aim for here.",
+                          detail: detail(nil, day: day, targets: targets), group: group)
+        }
         let tone = tone(recorded: recorded, amount: targets.amount(for: group))
         let body: String
         if question == .roundOut {
@@ -195,8 +213,30 @@ enum AskPip {
                     : "No \(phrase(group)) recorded yet today. How about \(idea ?? "a bite")?"
             }
         }
-        return Answer(tone: question == .roundOut ? .partway : tone, text: character.opener(question == .roundOut ? .partway : tone) + " " + body,
+        return Answer(tone: question == .roundOut ? .partway : tone, text: character.opener(question == .roundOut ? .partway : tone, seed: seed) + " " + body,
                       detail: detail(group, day: day, targets: targets), group: group)
+    }
+
+    /// How many of the five plate groups show up in today's recorded foods (#111). Any amount counts.
+    private static func colorful(day: DayEvidence, targets: PlateTargets, character: PipCharacter, seed: Int) -> Answer {
+        let groups = FoodGroup.plateGroups
+        let present = groups.filter { day.total.amount(for: $0) > 0 }
+        let tone: Tone = present.count == groups.count ? .plenty : (present.count >= 3 ? .partway : .open)
+        let body: String
+        if present.count == groups.count {
+            body = "All five food groups are on today’s plate. That’s a rainbow!"
+        } else {
+            let next = groups.first { !present.contains($0) } ?? .vegetables
+            let count = present.count == 0 ? "No food groups" : "\(present.count) of 5 food groups"
+            body = "\(count) on today’s plate so far. \(capitalized(pick(ideas(for: next), seed))) would add some \(phrase(next))."
+        }
+        var lines: [String] = []
+        if !present.isEmpty { lines.append("On the plate: " + present.map { $0.name.lowercased() }.joined(separator: ", ") + ".") }
+        let meals = mealList(day.mealsWithFoods)
+        if !meals.isEmpty { lines.append("From the \(day.foodCount) \(day.foodCount == 1 ? "food" : "foods") in your \(meals).") }
+        if day.slotsWithoutAmounts > 0 { lines.append("Photos or notes without foods aren’t counted.") }
+        return Answer(tone: tone, text: character.opener(tone, seed: seed) + " " + body,
+                      detail: lines.joined(separator: " "), group: nil)
     }
 
     /// The plate group with the most room left, or nil when every group reached its amount.

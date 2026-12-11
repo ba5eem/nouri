@@ -22,6 +22,7 @@ struct MeView: View {
     @State private var eraseProblem = false
     /// Which profile number field has the keyboard, so Next can move down the list (#104).
     @FocusState private var profileField: String?
+    @State private var keyboard = KeyboardObserver.shared
 
     private var profileFieldOrder: [String] {
         store.profile.units == .metric ? ["age", "height", "weight"] : ["age", "feet", "inches", "weight"]
@@ -56,7 +57,7 @@ struct MeView: View {
 
                 Section("About") {
                     LabeledContent("Food data", value: "USDA FNDDS")
-                    LabeledContent("Daily amounts", value: "MyPlate · DGA 2020–2025")
+                    LabeledContent("Daily amounts", value: "DGA 2025–2030")
                     LabeledContent("Energy estimate", value: "DRI for Energy, 2023")
                     Text("Nouri works offline. Nothing you log leaves this phone unless you export it.")
                         .font(Typo.callout).foregroundStyle(Palette.ink2)
@@ -79,7 +80,7 @@ struct MeView: View {
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) { summaryBar }
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 90) }
+            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: keyboard.isVisible ? 0 : 90) }
             .confirmationDialog("Erase all meals, water, favorites, My foods and your profile?", isPresented: $confirmErase, titleVisibility: .visible) {
                 Button("Erase everything", role: .destructive) { eraseAll() }
             } message: {
@@ -294,10 +295,18 @@ struct MeView: View {
             Picker("Weight", selection: $store.profile.weightGoal) {
                 ForEach(WeightGoal.allCases) { Text($0.label).tag($0) }
             }
+            Picker("Eating window", selection: $store.profile.eatingWindow) {
+                ForEach(EatingWindow.allCases) { Text($0.label).tag($0) }
+            }
+            if store.profile.eatingWindow != .off {
+                Picker("Opens at", selection: $store.profile.eatingWindowStartHour) {
+                    ForEach(0..<24, id: \.self) { hour in Text(EatingWindowClock.hourText(hour)).tag(hour) }
+                }
+            }
         } header: {
             Text("Plan")
         } footer: {
-            Text("\(store.profile.plan.summary) Food-group amounts come from the Dietary Guidelines for Americans 2020–2025. Lose or gain adjusts the estimate by 500 kcal a day. Talk to a health professional before big changes.")
+            Text("\(store.profile.plan.summary)\n\nThe eating window is for intermittent fasting. It works with any pattern, doesn’t change your amounts, and only shows on Today as a reminder. Lose or gain adjusts the estimate by 500 kcal a day. Talk to a health professional before big changes.")
         }
     }
 
