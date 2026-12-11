@@ -15,6 +15,7 @@ struct PipView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.pipLook) private var look
+    @Environment(\.askPip) private var askPip
     @State private var bubble: PipBubble.Content?
     @State private var bubbleTask: Task<Void, Never>?
     @State private var taps = 0
@@ -101,19 +102,22 @@ struct PipView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { poke() }
+        .onLongPressGesture(minimumDuration: 0.45) { ask() }
         .onChange(of: cheer) { _, _ in celebrate() }
         .task(id: daydreams && look.daydreams && size >= 36) { await daydream() }
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Say hello to Pip")
+        .accessibilityHint(askPip == nil ? "Say hello to Pip" : "Say hello to Pip. Long press to ask Pip about today.")
         .accessibilityAction { poke() }
+        .accessibilityAction(named: "Ask Pip") { ask() }
     }
 
     private func poke() {
         taps += 1
         Haptics.drop(amount: 0.5)
-        let line = mood == .asleep && !awake ? PipLines.sleepy.randomElement()! : PipLines.cute.randomElement()!
+        let lines = mood == .asleep && !awake ? look.character.sleepyLines : look.character.tapLines
+        let line = lines.randomElement() ?? "Hi!"
         show(.say(line))
         let spoken: String = "Pip says: " + line
         AccessibilityNotification.Announcement(spoken).post()
@@ -124,6 +128,14 @@ struct PipView: View {
                 awake = false
             }
         }
+    }
+
+    /// Long press: open Ask Pip (#76), where the app offers it.
+    private func ask() {
+        guard let askPip else { poke(); return }
+        taps += 1
+        Haptics.drop(amount: 0.8)
+        askPip.open()
     }
 
     /// Shows a bubble for a few seconds, replacing any bubble already showing.
@@ -221,25 +233,33 @@ struct PipLook: Equatable, Sendable {
     }
 }
 
+/// Opens Ask Pip. Set at the root; nil where Pip shouldn't open it (inside Ask Pip itself).
+struct AskPipAction {
+    var open: @MainActor () -> Void
+}
+
+private struct AskPipKey: EnvironmentKey {
+    static let defaultValue: AskPipAction? = nil
+}
+
 private struct PipLookKey: EnvironmentKey {
     static let defaultValue = PipLook()
 }
 
 extension EnvironmentValues {
+    var askPip: AskPipAction? {
+        get { self[AskPipKey.self] }
+        set { self[AskPipKey.self] = newValue }
+    }
+
     var pipLook: PipLook {
         get { self[PipLookKey.self] }
         set { self[PipLookKey.self] = newValue }
     }
 }
 
-/// What Pip says when tapped, and what Pip daydreams about. Always kind, never about amounts.
+/// What Pip daydreams about. What Pip says lives with each character (PipPersonality.swift).
 enum PipLines {
-    static let cute = [
-        "Yum!", "Hi friend!", "Hehe, that tickles!", "Snack o’clock?", "You’re doing great!",
-        "Boop!", "Food is fun!", "Hello, you!", "Mmm, crunchy!", "Let’s eat a rainbow!",
-        "I like your style.", "Wiggle wiggle!"
-    ]
-    static let sleepy = ["*yawn* Hi!", "Five more minutes…", "Was I snoring?"]
     static let foods = ["🍓", "🥑", "🍞", "🥕", "🧀", "🍙", "🍌", "🥦", "🍜", "🫐", "🍳", "🥭", "🍕", "🍎"]
 }
 

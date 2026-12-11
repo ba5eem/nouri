@@ -11,6 +11,7 @@ struct RootView: View {
     @State private var editing: MealEntry?
     @State private var celebration: Celebration?
     @State private var showTutorial = false
+    @State private var askingPip = false
 
     struct LogRequest: Identifiable {
         let id = UUID()
@@ -72,6 +73,8 @@ struct RootView: View {
                 .zIndex(10)
             }
         }
+        // Only the main screens: sheets on top don't open a second sheet.
+        .environment(\.askPip, profileStore.profile.pipEnabled ? AskPipAction { askingPip = true } : nil)
         .sheet(item: $logRequest) { request in
             LogSheet(meal: request.meal, day: request.day, startWithCamera: request.camera) { logged, meal in
                 if Calendar.current.isDateInToday(request.day) { currentMeal = meal }
@@ -87,6 +90,9 @@ struct RootView: View {
             }
         }
         .fullScreenCover(isPresented: $showTutorial) { TutorialView() }
+        .sheet(isPresented: $askingPip) {
+            AskPipSheet().presentationDetents([.medium, .large])
+        }
         .saveProblemAlert()
         .onAppear {
             if !profileStore.hasSeenTutorial { showTutorial = true }

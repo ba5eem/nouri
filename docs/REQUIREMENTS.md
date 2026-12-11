@@ -95,7 +95,8 @@ Status key:
 - Everything stays on the phone. No accounts, no network calls, except opening a video the person taps.
 - Food is celebrated, not counted. Numbers live in Insights and Edit meal; Today stays joyful.
 - Never shame: no streaks, no red failure states, and Pip is never sad.
-- Pip is for fun: tap Pip for a kind little line, Pip sometimes daydreams about a food, and Me → Look and feel → Pip's look (collapsed until opened) picks Pip's character (Puff, Blossom, Heart, Pebble) and color. Pip never comments on amounts.
+- Pip is for fun: tap Pip for a kind little line, Pip sometimes daydreams about a food, and Me → Look and feel → Pip's look (collapsed until opened) picks Pip's character and color. Each character has its own voice: Puff bubbly, Blossom gentle, Heart cheerful, Pebble calm. Tapping Pip never comments on amounts.
+- Ask Pip: long-press Pip on the main screens for preset questions (veggies, fruit, protein, what would round out today). Pip answers from today's meals against the food-group amounts, on the phone, always as a tasty idea and never as something missing. The amount is shown small for the curious.
 - The Diary shows the day's meals without a plate; the plate lives on Today.
 - Calendar dates are stored as Gregorian yyyymmdd whatever calendar system the iPhone uses (#68).
 - Water is celebrated, not measured: tap the drop on Today (or a Diary day) for "I had water", long press to say how much if you like. The drop grows with each splash and pops into a small wave once there's been enough for the day (from the DRI for water, by age, sex and life stage); that amount is never shown. No goals or totals on screen. Optional "Water breaks" reminders repeat weekly (they never run out) with a different joke for each day and time.

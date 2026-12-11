@@ -58,6 +58,7 @@ struct PipLookPicker: View {
                     .fill(Color(hex: color.hex.body))
                     .frame(width: 34, height: 34)
                 Text(option.label).font(Typo.caption).foregroundStyle(Palette.ink)
+                Text(option.personality).font(.caption2).foregroundStyle(Palette.ink2)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
@@ -65,7 +66,7 @@ struct PipLookPicker: View {
                 .strokeBorder(selected ? Palette.ink : Palette.rim, lineWidth: selected ? 2 : 1))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(option.label)
+        .accessibilityLabel("\(option.label), \(option.personality.lowercased())")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
