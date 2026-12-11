@@ -3,7 +3,7 @@ import XCTest
 
 /// Ask Pip (#76, #87) and Pip personalities (#77).
 final class AskPipTests: XCTestCase {
-    private let targets = PlateTargets.fallback  // vegetables 2, fruit 1.5, protein 5
+    private let targets = PlateTargets.fallback  // vegetables 3, fruit 2, protein 5.5 (DGA 2025–2030, 2,000 kcal)
 
     private func foods(_ n: Nutrients, meals: [Meal] = [.lunch]) -> DayEvidence {
         DayEvidence(kind: .foods, total: n, foodCount: 2, mealsWithFoods: meals)
@@ -13,14 +13,14 @@ final class AskPipTests: XCTestCase {
         let little = AskPip.answer(.vegetables, day: foods(Nutrients(fruit: 1)), targets: targets, character: .puff)
         XCTAssertEqual(little.tone, .open)
         XCTAssertTrue(PipCharacter.puff.openers(.open).contains { little.text.hasPrefix($0) }, little.text)
-        XCTAssertTrue(little.detail.contains("0 of 2 cup-equivalents"), little.detail)
+        XCTAssertTrue(little.detail.contains("0 of 3 cup-equivalents"), little.detail)
         XCTAssertTrue(little.detail.contains("lunch"), little.detail)
 
-        let some = AskPip.answer(.vegetables, day: foods(Nutrients(vegetables: 1)), targets: targets, character: .pebble)
+        let some = AskPip.answer(.vegetables, day: foods(Nutrients(vegetables: 1.5)), targets: targets, character: .pebble)
         XCTAssertEqual(some.tone, .partway)
         XCTAssertTrue(PipCharacter.pebble.openers(.partway).contains { some.text.hasPrefix($0) }, some.text)
 
-        let plenty = AskPip.answer(.vegetables, day: foods(Nutrients(vegetables: 2.5)), targets: targets, character: .heart)
+        let plenty = AskPip.answer(.vegetables, day: foods(Nutrients(vegetables: 3)), targets: targets, character: .heart)
         XCTAssertEqual(plenty.tone, .plenty)
         XCTAssertTrue(plenty.text.contains("recorded"), plenty.text)
     }
