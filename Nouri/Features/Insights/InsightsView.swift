@@ -78,6 +78,7 @@ struct InsightsView: View {
                 .padding(Spacing.screen)
             }
             .background(Palette.canvas)
+            .statusBarBackdrop()
             .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $detailGroup) { group in
                 GroupDetailView(group: group, entries: rangeEntries, target: targets.amount(for: group), days: loggedDays,

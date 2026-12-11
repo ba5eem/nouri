@@ -64,7 +64,7 @@ final class NouriScreenshotTests: XCTestCase {
         ask.tap()
         sleep(1)
         snap("ask-pip-sheet")
-        let first = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'vegetables'")).firstMatch
+        let first = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'veggies'")).firstMatch
         if first.waitForExistence(timeout: 3) {
             first.tap()
             sleep(1)

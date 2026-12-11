@@ -222,3 +222,21 @@ extension View {
             )
     }
 }
+
+/// Screens without a navigation bar (Today, Insights) scroll under the clock and battery. This paints the canvas
+/// behind the status bar so scrolled cards don't collide with it (#99).
+struct StatusBarBackdrop: ViewModifier {
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .top) {
+            Color.clear
+                .frame(height: 0)
+                .background(Palette.canvas.ignoresSafeArea(edges: .top))
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+extension View {
+    func statusBarBackdrop() -> some View { modifier(StatusBarBackdrop()) }
+}

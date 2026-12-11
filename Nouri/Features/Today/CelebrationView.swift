@@ -97,8 +97,10 @@ struct CelebrationView: View {
         }
         .padding(Spacing.m)
         .background(
+            // Opaque, so the screen underneath doesn't show through the text (#102).
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(meal.color.opacity(0.95))
+                .fill(Palette.canvas)
+                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(meal.color.opacity(0.95)))
                 .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
         )
     }

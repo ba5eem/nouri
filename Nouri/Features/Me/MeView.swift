@@ -91,20 +91,28 @@ struct MeView: View {
             HStack(spacing: Spacing.m) {
                 PipCompanion(size: 44)
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("About")
-                            .font(Typo.callout).foregroundStyle(Palette.ink2)
-                        Text(targets.calories.formatted())
-                            .font(Typo.number).foregroundStyle(Palette.ink)
-                            .contentTransition(.numericText(value: Double(targets.calories)))
-                        Text("kcal a day")
-                            .font(Typo.callout).foregroundStyle(Palette.ink2)
+                    // One line when it fits; at large text it wraps as a sentence instead of splitting words (#100).
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text("About")
+                                .font(Typo.callout).foregroundStyle(Palette.ink2)
+                            Text(targets.calories.formatted())
+                                .font(Typo.number).foregroundStyle(Palette.ink)
+                                .contentTransition(.numericText(value: Double(targets.calories)))
+                            Text("kcal a day")
+                                .font(Typo.callout).foregroundStyle(Palette.ink2)
+                        }
+                        .fixedSize()
+                        (Text("About ").font(Typo.callout).foregroundStyle(Palette.ink2)
+                         + Text(targets.calories.formatted()).font(Typo.number).foregroundStyle(Palette.ink)
+                         + Text(" kcal a day").font(Typo.callout).foregroundStyle(Palette.ink2))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Text(targets.isPersonal
                          ? "\(store.profile.plan.label) plan, from your details"
                          : "General amounts. Add your details below.")
                         .font(Typo.caption).foregroundStyle(Palette.ink2)
-                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .lineLimit(3).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
             }

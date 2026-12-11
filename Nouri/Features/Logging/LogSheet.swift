@@ -62,7 +62,10 @@ struct LogSheet: View {
                 .scrollDismissesKeyboard(.interactively)
             }
             .background(Palette.canvas)
-            .safeAreaInset(edge: .bottom) { saveBar }
+            .safeAreaInset(edge: .bottom) {
+                // While typing with nothing chosen, the bar would only hide results above the keyboard (#101).
+                if !(drafts.isEmpty && searchFocused) { saveBar }
+            }
             .navigationTitle(day.isToday ? "Add to today" : day.formatted(.dateTime.weekday(.wide).month().day()))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

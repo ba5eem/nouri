@@ -17,6 +17,9 @@ struct TodayView: View {
     @State private var now = Date.now
     @State private var pipCheer = 0
     @Environment(\.askPip) private var askPip
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// At accessibility text sizes the add controls are too tall to float over the plate, so they scroll with it (#98).
+    private var controlsInline: Bool { typeSize.isAccessibilitySize }
     private let clock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
     private var today: Date { Calendar.current.startOfDay(for: now) }
@@ -44,13 +47,15 @@ struct TodayView: View {
                     askPipButton
                     limitNote
                     if !profileStore.profile.simpleToday { usualChips }
-                    Spacer(minLength: 200)
+                    if controlsInline { bottomControls }
+                    Spacer(minLength: controlsInline ? Spacing.l : 200)
                 }
                 .padding(.top, Spacing.m)
             }
             .scrollIndicators(.hidden)
+            .statusBarBackdrop()
 
-            bottomControls
+            if !controlsInline { bottomControls }
         }
         .onReceive(clock) { now = $0 }
         .onChange(of: todaysFoods.count) { old, new in
