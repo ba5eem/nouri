@@ -81,6 +81,8 @@ final class NouriScreenshotTests: XCTestCase {
         app.swipeUp(velocity: .slow)
         sleep(1)
         snap("me-bottom-disclaimer")
+        // The swipe can scroll About Nouri off screen, and the list then drops the row: come back to it.
+        XCTAssertTrue(scrollUpTo(about), "About Nouri not found after the disclaimer")
         about.tap()
         sleep(1)
         snap("about")
@@ -158,6 +160,14 @@ final class NouriScreenshotTests: XCTestCase {
         for _ in 0..<tries {
             if element.exists && element.isHittable { return true }
             app.swipeUp(velocity: .slow)
+        }
+        return element.exists && element.isHittable
+    }
+
+    private func scrollUpTo(_ element: XCUIElement, tries: Int = 6) -> Bool {
+        for _ in 0..<tries {
+            if element.exists && element.isHittable { return true }
+            app.swipeDown(velocity: .slow)
         }
         return element.exists && element.isHittable
     }
