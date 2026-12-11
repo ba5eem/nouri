@@ -17,7 +17,7 @@ Status key:
 | 2 | Photo and tag: take or pick a photo, tap each food in it, search for that food, set the amount. | Camera button → `PhotoTagView`. Tap a spot to drop a numbered tag, search the food, choose the portion. You can tag one photo many times. Tag positions are saved on each food (`tagX/tagY`) and shown again when editing. | ✅ |
 | 3 | Photo only: save a photo with a description and the number of items, without tagging foods. | "Save photo only" in `PhotoTagView` → description plus item count. Saved as `MealEntry.note` and `.itemCount`. | ✅ |
 | 4 | Record from memory: describe the meal in words and search to add foods, with no photo. | Log sheet: "Describe it" note field, plus search. Commas split a description into several searches. | ✅ |
-| 5 | Recent meals: re-log a meal you logged before in one step. | Log sheet "Recent meals": one tap logs it again. Today also has "Usual for {meal}". | ✅ |
+| 5 | Recent meals: re-log a meal you logged before in one step. | Log sheet "Favorites and recent meals": one row of one-line chips; a recent meal is added again in one tap. Today also has "Usual for {meal}". | ✅ |
 | 6 | Did not eat: mark a meal slot as skipped. | Meal picker menu on Today, and the log sheet menu: "Didn't eat". Saved as `MealEntry.skipped`. Shown on the plate ring and in the Diary. | ✅ |
 | 7 | Leftovers: photograph what's left, use a slider to say how much you ate. Totals are reduced to match; can be set per food. | Edit meal → Leftovers: a leftovers photo, a slider for the whole meal, and a slider per food (`eatenFraction`). Every total uses grams × eaten. | ✅ |
 
@@ -103,5 +103,6 @@ Status key:
 - Restore from a backup (Me → Your data): preview a Nouri export, add it or replace meals and water, duplicates skipped, profile optional.
 - Favorites and recipes: save the basket or a Diary meal as a favorite with a serving count; pin it; when used, choose servings had and adjust ingredients in the basket. Managed in Me → Favorites and recipes.
 - My foods: add a food from a package label (name, what it's mostly, serving, optional calories, saturated fat and added sugars). Shown first in search; managed in Me → My foods.
+- Search uses common sense: the plain food you typed comes first ("rice" → white and brown rice), and dishes that only contain it ("with", "and", mixed dishes) come after. Typing the dish ("spanish rice") still finds it first.
 - Insights → This week: at most two kind observations from the days logged in the last 7 days (none under 3 days), each opening the meals behind it. Never a missed target.
 - Follow `docs/DESIGN.md` for how things look. This file governs *what* the app must do.

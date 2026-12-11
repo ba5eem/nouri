@@ -259,3 +259,45 @@ final class NumberFieldParsingTests: XCTestCase {
         XCTAssertEqual(2.6.safeInt, 3)
     }
 }
+
+/// Common-sense search on the real food list (#75): plain foods before dishes that contain them.
+final class CommonSenseSearchTests: XCTestCase {
+    private static let index: SearchIndex? = {
+        guard let url = Bundle.main.url(forResource: "foods", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let foods = try? JSONDecoder().decode([Food].self, from: data) else { return nil }
+        return SearchIndex(foods: foods)
+    }()
+
+    private func top(_ query: String, _ count: Int = 5) throws -> [String] {
+        let index = try XCTUnwrap(Self.index)
+        return index.search(query, limit: count).map(\.name)
+    }
+
+    func testRiceShowsPlainRiceFirst() throws {
+        let names = try top("rice")
+        XCTAssertEqual(names.first, "Rice, cooked")
+        XCTAssertTrue(names.contains("Rice, white, cooked"), "\(names)")
+        XCTAssertTrue(names.contains("Rice, brown, cooked"), "\(names)")
+        XCTAssertFalse(names.contains { $0.contains(" with ") || $0.contains(" and ") }, "\(names)")
+    }
+
+    func testWhiteRiceFindsWhiteRice() throws {
+        XCTAssertEqual(try top("white rice").first, "Rice, white, cooked")
+        XCTAssertEqual(try top("brown rice").first, "Rice, brown, cooked")
+    }
+
+    func testDishesStillFoundWhenAskedFor() throws {
+        XCTAssertTrue(try top("spanish rice").contains("Spanish rice"))
+        XCTAssertEqual(try top("pasta").first, "Pasta, cooked")
+        XCTAssertEqual(try top("apple").first, "Apple, raw")
+    }
+
+    func testPlainnessPrefersFewerQualifiers() {
+        let plain = SearchIndex.plainness(nameWords: ["rice", "white", "cooked"], leadWords: ["rice"],
+                                          category: "grains", query: "rice")
+        let dish = SearchIndex.plainness(nameWords: ["beef", "curry", "with", "rice"], leadWords: ["beef", "curry", "with", "rice"],
+                                         category: "combination foods", query: "rice")
+        XCTAssertGreaterThan(plain, dish + 300)
+    }
+}

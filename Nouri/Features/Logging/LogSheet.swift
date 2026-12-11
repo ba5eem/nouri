@@ -43,8 +43,7 @@ struct LogSheet: View {
                 ScrollView {
                     VStack(spacing: Spacing.l) {
                         if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                            favoritesRow
-                            recentMeals
+                            quickMeals
                             if let photo { photoCard(photo) } else { photoPrompt }
                             if !drafts.isEmpty { basket }
                             describeField
@@ -292,29 +291,18 @@ struct LogSheet: View {
         }
     }
 
-    /// Favorites and recipes (#71): pinned first. Tap to choose servings; the ingredients land in the basket.
-    @ViewBuilder private var favoritesRow: some View {
-        let list = FavoriteStore.ordered(favorites)
-        if !list.isEmpty {
-            VStack(alignment: .leading, spacing: Spacing.s) {
-                SectionLabel(text: "Favorites")
+    /// Favorites (#71) and recent meals in one compact row of one-line chips (#74).
+    /// Favorites open the servings sheet; a recent meal is added again in one tap.
+    @ViewBuilder private var quickMeals: some View {
+        let favoriteList = Array(FavoriteStore.ordered(favorites).prefix(12))
+        let recentList = MealLog.recentMeals(in: entries)
+        if !favoriteList.isEmpty || !recentList.isEmpty {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                SectionLabel(text: favoriteList.isEmpty ? "Recent meals · tap to add again" : "Favorites and recent meals")
                 ScrollView(.horizontal) {
                     HStack(spacing: Spacing.s) {
-                        ForEach(list.prefix(12)) { favorite in
-                            Button { usingFavorite = favorite } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: favorite.pinned ? "pin.fill" : "star.fill")
-                                        .font(.caption).foregroundStyle(meal.ink)
-                                    Text(favorite.name).font(Typo.headline).foregroundStyle(Palette.ink).lineLimit(1)
-                                }
-                                .padding(.horizontal, 14)
-                                .frame(minHeight: 44)
-                                .background(Capsule().fill(Palette.surface))
-                            }
-                            .buttonStyle(PressDownStyle())
-                            .accessibilityLabel("Add \(favorite.name)")
-                            .accessibilityHint("Choose how many servings")
-                        }
+                        ForEach(favoriteList) { favoriteChip($0) }
+                        ForEach(recentList) { recentChip($0) }
                     }
                 }
                 .scrollIndicators(.hidden)
@@ -322,40 +310,37 @@ struct LogSheet: View {
         }
     }
 
-    /// Recent meals first: one tap logs the same foods again into this meal.
-    @ViewBuilder private var recentMeals: some View {
-        let list = MealLog.recentMeals(in: entries)
-        if !list.isEmpty {
-            VStack(alignment: .leading, spacing: Spacing.s) {
-                SectionLabel(text: "Recent meals · tap to add again")
-                ScrollView(.horizontal) {
-                    HStack(spacing: Spacing.s) {
-                        ForEach(list) { entry in
-                            Button { relog(entry) } label: {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack {
-                                        PlateView(foods: entry.foods, day: entry.day, breathing: false).frame(width: 40, height: 40)
-                                        Spacer(minLength: 0)
-                                        Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(meal.ink)
-                                    }
-                                    Text(entry.summary).font(Typo.headline).foregroundStyle(Palette.ink)
-                                        .lineLimit(2, reservesSpace: true)
-                                        .multilineTextAlignment(.leading)
-                                    Text("\(entry.meal.shortName) · \(entry.day.formatted(.dateTime.weekday(.abbreviated)))")
-                                        .font(Typo.caption).foregroundStyle(Palette.ink2)
-                                }
-                                .padding(12)
-                                .frame(width: 168, alignment: .leading)
-                                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.surface))
-                            }
-                            .buttonStyle(PressDownStyle())
-                            .accessibilityLabel("Add \(entry.summary) again as \(meal.name.lowercased())")
-                        }
-                    }
-                }
-                .scrollIndicators(.hidden)
+    private func favoriteChip(_ favorite: FavoriteMeal) -> some View {
+        Button { usingFavorite = favorite } label: {
+            HStack(spacing: 6) {
+                Image(systemName: favorite.pinned ? "pin.fill" : "star.fill")
+                    .font(.caption).foregroundStyle(meal.ink)
+                Text(favorite.name).font(Typo.callout.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
             }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(Capsule().fill(Palette.surface))
         }
+        .buttonStyle(PressDownStyle())
+        .accessibilityLabel("Add favorite \(favorite.name)")
+        .accessibilityHint("Choose how many servings")
+    }
+
+    private func recentChip(_ entry: MealEntry) -> some View {
+        Button { relog(entry) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "plus").font(.caption.weight(.bold)).foregroundStyle(meal.ink)
+                Text(entry.summary).font(Typo.callout.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+                Text(entry.day.formatted(.dateTime.weekday(.abbreviated))).font(Typo.caption).foregroundStyle(Palette.ink2)
+            }
+            .frame(maxWidth: 240)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(Capsule().fill(Palette.surface))
+        }
+        .buttonStyle(PressDownStyle())
+        .accessibilityLabel("Add \(entry.summary) again as \(meal.name.lowercased())")
+        .accessibilityHint("From \(entry.meal.name.lowercased()) on \(entry.day.formatted(.dateTime.weekday(.wide)))")
     }
 
     @ViewBuilder private var recentFoods: some View {

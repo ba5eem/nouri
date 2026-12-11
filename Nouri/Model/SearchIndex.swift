@@ -41,6 +41,8 @@ struct SearchIndex: Sendable {
         let synonyms: [String]
         let category: String
         let words: [String]
+        let nameWords: [String]
+        let leadWords: [String]
         let initials: Set<Character>
     }
 
@@ -57,9 +59,15 @@ struct SearchIndex: Sendable {
             for text in [name, simplified] + synonyms { if let c = text.first { initials.insert(c) } }
             return Entry(food: food, name: name, simplified: simplified, synonyms: synonyms,
                          category: food.category.lowercased(),
-                         words: (name + " " + simplified).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init),
+                         words: SearchIndex.tokens(name + " " + simplified),
+                         nameWords: SearchIndex.tokens(name),
+                         leadWords: SearchIndex.tokens(name.split(separator: ",").first.map(String.init) ?? name),
                          initials: initials)
         }
+    }
+
+    static func tokens(_ text: String) -> [String] {
+        text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
     }
 
     static func normalize(_ text: String) -> String {
@@ -84,7 +92,8 @@ struct SearchIndex: Sendable {
             .sorted { a, b in
                 if a.score != b.score { return a.score > b.score }
                 let fa = entries[a.index].food, fb = entries[b.index].food
-                if fa.priority != fb.priority { return fa.priority > fb.priority }
+                // Lower priority numbers are the basic foods (grains, produce, protein).
+                if fa.priority != fb.priority { return fa.priority < fb.priority }
                 return fa.name.count < fb.name.count
             }
             .prefix(limit)
@@ -140,7 +149,37 @@ struct SearchIndex: Sendable {
             let itemIsBeverage = FoodKeywords.beverageCategories.contains(where: { e.category.contains($0) })
             if itemIsBeverage && !queryMentionsBeverage { s += scores.generalAdjustments.beveragePenalty }
         }
+        s += SearchIndex.plainness(nameWords: e.nameWords, leadWords: e.leadWords, category: e.category, query: q)
         return max(0, s)
+    }
+
+    /// Common sense: the plain food you typed comes before dishes that merely contain it.
+    /// "rice" finds "Rice, white, cooked" before "Beef curry with rice".
+    static let neutralWords: Set<String> = ["cooked", "raw", "plain", "fresh", "no", "added", "fat", "ns", "as", "to",
+                                            "type", "of", "regular", "whole", "boiled", "steamed"]
+    static let mixingWords: Set<String> = ["with", "and"]
+    static let dishCategories: Set<String> = ["combination foods", "soups", "soup"]
+    static let dishQueryWords: Set<String> = ["soup", "stew", "curry", "salad", "sandwich"]
+
+    static func plainness(nameWords: [String], leadWords: [String], category: String, query: String) -> Double {
+        let queryWords = Set(tokens(query))
+        var forms = queryWords
+        for w in queryWords {
+            forms.insert(w + "s")
+            if w.hasSuffix("s") { forms.insert(String(w.dropLast())) }
+        }
+        var adjustment = 0.0
+        // The name starts with what you typed: "Rice, ..." for "rice" or "white rice".
+        if !leadWords.isEmpty && leadWords.allSatisfy(forms.contains) { adjustment += 150 }
+        // A dish ("with", "and") you didn't ask for.
+        if nameWords.contains(where: { mixingWords.contains($0) && !queryWords.contains($0) }) { adjustment -= 200 }
+        if dishCategories.contains(category) && queryWords.isDisjoint(with: dishQueryWords) { adjustment -= 150 }
+        // Each extra qualifier makes it a little less likely to be the one you meant.
+        let extras = nameWords.filter { !queryWords.contains($0) && !neutralWords.contains($0) && !mixingWords.contains($0) }
+        adjustment -= 25 * Double(min(extras.count, 8))
+        // Each word you typed that appears in the name.
+        adjustment += 30 * Double(queryWords.filter { nameWords.contains($0) }.count)
+        return adjustment
     }
 
     /// Multi-word queries in any order: "apple fuji" finds "Apple, fuji, raw".
