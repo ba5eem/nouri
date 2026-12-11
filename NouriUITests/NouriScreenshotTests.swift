@@ -72,6 +72,32 @@ final class NouriScreenshotTests: XCTestCase {
         }
     }
 
+    /// Me → About Nouri and Privacy (#116), and the disclaimer at the bottom of Me (#115).
+    func testAboutAndPrivacy() throws {
+        launch("about", seed: false)
+        app.buttons["Me"].tap()
+        let about = app.buttons["About Nouri"]
+        XCTAssertTrue(scrollTo(about, tries: 12), "About Nouri not found")
+        app.swipeUp(velocity: .slow)
+        sleep(1)
+        snap("me-bottom-disclaimer")
+        about.tap()
+        sleep(1)
+        snap("about")
+        scrollDown()
+        snap("about-scrolled")
+        scrollDown()
+        snap("about-scrolled-2")
+        let privacy = app.buttons["Privacy"]
+        if scrollTo(privacy) {
+            privacy.tap()
+            sleep(1)
+            snap("privacy")
+            scrollDown()
+            snap("privacy-scrolled")
+        }
+    }
+
     // MARK: Every tab, in three looks
 
     func testTabsLight() throws { tour("light") }

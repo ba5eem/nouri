@@ -56,15 +56,14 @@ struct MeView: View {
                 }
 
                 Section("About") {
-                    LabeledContent("Food data", value: "USDA FNDDS")
-                    LabeledContent("Daily amounts", value: "DGA 2025–2030")
-                    LabeledContent("Energy estimate", value: "DRI for Energy, 2023")
-                    Text("Nouri works offline. Nothing you log leaves this phone unless you export it.")
+                    NavigationLink { AboutNouriView() } label: { Label("About Nouri", systemImage: "info.circle") }
+                    NavigationLink { PrivacyView() } label: { Label("Privacy", systemImage: "hand.raised") }
+                    Text("Free, no ads, no tracking, open source. Nouri works offline, and nothing you log leaves this phone unless you export it.")
                         .font(Typo.callout).foregroundStyle(Palette.ink2)
                 }
 
                 // Plain-language disclaimer, always the last thing in Me (#115).
-                Section("Health disclaimer") {
+                Section(HealthDisclaimer.title) {
                     Text(HealthDisclaimer.text)
                         .font(Typo.caption).foregroundStyle(Palette.ink2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -681,20 +680,19 @@ private struct ReminderRow: View {
     }
 }
 
-/// Shown at the bottom of Me (#115). Wording to be reviewed by a lawyer before release.
+/// Shown at the bottom of Me (#115) and linked from About (#116). Text supplied by the owner; keep it verbatim.
 enum HealthDisclaimer {
-    static let text = """
-    Nouri is for general information and enjoyment only. It isn’t medical, nutrition or dietary advice, and it \
-    doesn’t diagnose, treat or prevent any condition. Calorie estimates, daily amounts, eating patterns, water \
-    amounts and Pip’s answers are general estimates from public guidelines and food data. They may be incomplete \
-    or wrong, and they may not suit you.
-
-    Nouri makes no promises or guarantees, express or implied, about the accuracy, completeness or results of any \
-    information in the app. You use it at your own risk, and Nouri and its makers aren’t liable for decisions \
-    you make based on it.
-
-    Talk to a doctor or registered dietitian before changing how you eat, especially if you’re pregnant or \
-    breastfeeding, under 18, have a medical condition or an eating disorder, or take medication. In an emergency, \
-    call your local emergency number.
-    """
+    static let title = "Important Notice & Disclaimer"
+    static let paragraphs = [
+        "Nouri is a free, independently developed software project created to demonstrate software engineering, design and food visualization capabilities. It is provided for general informational, educational and recreational purposes only.",
+        "Nouri is not a medical device, clinical tool, or substitute for professional medical, nutritional or dietary advice. It is not intended to diagnose, treat, monitor, cure or prevent any medical condition.",
+        "All nutritional information, calorie estimates, dietary reference values, hydration estimates, portion calculations and responses provided by Pip may be inaccurate, incomplete or unsuitable for your individual circumstances.",
+        "Do not rely on Nouri to make medical, dietary or health-related decisions. Always consult a qualified healthcare professional before making significant changes to your diet, nutrition or hydration.",
+        "Nouri is intended for adults aged 18 and older.",
+        "The application is provided \"AS IS\" and \"AS AVAILABLE,\" without warranties of any kind, express or implied, to the maximum extent permitted by applicable law.",
+        "To the maximum extent permitted by applicable law, Cyclebyte LLC, its developers and contributors shall not be liable for damages, losses, injuries or adverse outcomes arising from the use of or reliance upon the application or its content.",
+        "Nothing in this disclaimer excludes or limits liability or consumer rights that cannot lawfully be excluded or limited.",
+        "By using Nouri, you acknowledge its limitations and agree not to rely upon it as a source of professional healthcare or dietary guidance."
+    ]
+    static var text: String { paragraphs.joined(separator: "\n\n") }
 }

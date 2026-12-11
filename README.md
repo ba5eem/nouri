@@ -68,3 +68,15 @@ Meals, water, favorites and personal foods are stored with SwiftData under a ver
 ## Requirements
 
 [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) lists the 36 capabilities carried over from Portion Size and where each one lives in Nouri. Every change has to keep all of them.
+
+## Free, no ads, no tracking, open source
+
+Nouri is free, has no ads, collects no data and tracks nothing. See [docs/PRIVACY.md](docs/PRIVACY.md).
+
+Designed and built by Baseem at Cyclebyte LLC: [nouri.cyclebyte.dev/about](https://nouri.cyclebyte.dev/about). If you like this app, get in touch; I can build something for you.
+
+## License
+
+[MIT](LICENSE) © 2026 Cyclebyte LLC. The Bricolage Grotesque font keeps its SIL Open Font License, and the USDA FNDDS data is public domain.
+
+Nouri is not medical advice. See the [Important Notice & Disclaimer](docs/DISCLAIMER.md).
