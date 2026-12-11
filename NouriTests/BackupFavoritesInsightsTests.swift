@@ -15,9 +15,14 @@ private let egg = Food(id: 4, name: "Egg, boiled", synonyms: [], category: "Prot
                        priority: 4, per100g: Nutrients(calories: 155, protein: 2),
                        portions: [Portion(label: "1 large", grams: 50)], simplifiedName: "egg")
 
+/// Containers stay alive for the whole test run: a ModelContext whose container has been
+/// released crashes as soon as a saved model is touched.
+@MainActor private var liveContainers: [ModelContainer] = []
+
 @MainActor
 private func makeContext() throws -> (ModelContainer, ModelContext) {
     let container = try NouriStore.makeContainer(inMemory: true)
+    liveContainers.append(container)
     return (container, container.mainContext)
 }
 
