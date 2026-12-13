@@ -15,6 +15,8 @@ enum MealLog {
     /// The meal as it was before a write, so Undo restores it exactly instead of guessing.
     struct UndoRecord {
         let entry: MealEntry
+        /// Kept apart from `entry`, which may be gone by the time Undo runs.
+        let meal: Meal
         let createdEntry: Bool
         let photo: Data?
         let note: String
@@ -49,6 +51,7 @@ enum MealLog {
 
         init(entry: MealEntry, created: Bool, foods: [LoggedFood] = []) {
             self.entry = entry
+            self.meal = entry.meal
             self.createdEntry = created
             self.photo = entry.photo
             self.note = entry.note
@@ -149,12 +152,15 @@ enum MealLog {
 
     @discardableResult
     static func unskip(_ entry: MealEntry, context: ModelContext) -> Bool {
+        let meal = entry.meal
         if entry.foods.isEmpty && entry.photo == nil && entry.note.isEmpty && entry.leftoverPhoto == nil {
             context.delete(entry)
         } else {
             entry.skipped = false
         }
-        return save(context)
+        guard save(context) else { return false }
+        UsageLog.shared.mealUndone(meal, skipped: true)
+        return true
     }
 
     /// Repeats the foods of an earlier meal.
@@ -210,7 +216,9 @@ enum MealLog {
                 if entry.loggedAt == w.loggedAt { entry.loggedAt = record.loggedAt }
             }
         }
-        return save(context)
+        guard save(context) else { return false }
+        UsageLog.shared.mealUndone(record.meal)
+        return true
     }
 
     @discardableResult

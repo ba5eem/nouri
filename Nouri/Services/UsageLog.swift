@@ -17,6 +17,8 @@ final class UsageLog {
         case search = "Food search"
         case error = "Error"
         case mealLogged = "Meal logged"
+        /// An undone save or "didn't eat", so the dashboard stops counting it (#129).
+        case mealUndone = "Meal undone"
         case mealEdited = "Meal edited"
         case mealDeleted = "Meal deleted"
         case screen = "Screen"
@@ -71,6 +73,9 @@ final class UsageLog {
     }
 
     func mealLogged(_ meal: Meal, method: String) { record(.mealLogged, "\(method)|\(meal.rawValue)") }
+
+    /// Undoes the latest `mealLogged` for `meal`: a food save, or with `skipped` a "didn't eat".
+    func mealUndone(_ meal: Meal, skipped: Bool = false) { record(.mealUndone, "\(skipped ? "skipped" : "")|\(meal.rawValue)") }
 
     func startSession() {
         guard sessionStart == nil else { return }
