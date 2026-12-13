@@ -13,6 +13,9 @@ final class ProfileStore {
     /// Wrong guesses and the wait, kept across launches so quitting Nouri doesn't reset them (#144).
     private static let attemptsKey = "nouri.settingsLock.failedAttempts"
     private static let retryKey = "nouri.settingsLock.retryAfter"
+    /// Whether a password was set, not the password. A Keychain that can't be read keeps settings locked only
+    /// when this says one exists, so a Keychain error never locks someone out of settings they never locked (#145).
+    private static let isSetKey = "nouri.settingsLock.isSet"
     private let defaults: UserDefaults
 
     var profile: Profile {
@@ -47,9 +50,9 @@ final class ProfileStore {
             profile = Profile()
         }
         hasSeenTutorial = defaults.bool(forKey: Self.tutorialKey)
-        hasPassword = vault.hasPassword || defaults.string(forKey: Self.legacyLockKey) != nil
         failedAttempts = defaults.integer(forKey: Self.attemptsKey)
         retryAfter = defaults.object(forKey: Self.retryKey) as? Date
+        refreshPasswordState()
     }
 
     /// Reads the Keychain again, for when it couldn't be read at launch (#145). Called when the app becomes active.
@@ -58,9 +61,14 @@ final class ProfileStore {
     func refreshPasswordState() {
         let legacy = defaults.string(forKey: Self.legacyLockKey) != nil
         switch vault.presence {
-        case .present: hasPassword = true
-        case .absent: hasPassword = legacy
-        case .unavailable: hasPassword = true
+        case .present:
+            defaults.set(true, forKey: Self.isSetKey)  // also marks passwords set before this flag existed
+            hasPassword = true
+        case .absent:
+            defaults.removeObject(forKey: Self.isSetKey)
+            hasPassword = legacy
+        case .unavailable:
+            hasPassword = legacy || defaults.bool(forKey: Self.isSetKey)
         }
     }
 
@@ -80,6 +88,7 @@ final class ProfileStore {
     func setPassword(_ password: String) -> Bool {
         guard vault.set(password) else { return false }
         defaults.removeObject(forKey: Self.legacyLockKey)
+        defaults.set(true, forKey: Self.isSetKey)
         hasPassword = true
         isUnlocked = true
         failedAttempts = 0
@@ -90,6 +99,7 @@ final class ProfileStore {
     func removePassword() {
         vault.remove()
         defaults.removeObject(forKey: Self.legacyLockKey)
+        defaults.removeObject(forKey: Self.isSetKey)
         hasPassword = false
         isUnlocked = false
         failedAttempts = 0

@@ -60,11 +60,18 @@ final class SecurityFixTests: XCTestCase {
     func testAnUnreadableKeychainKeepsSettingsLocked() {
         XCTAssertTrue(PasswordVault(storage: UnavailableStorage()).hasPassword)
         XCTAssertFalse(PasswordVault(storage: MemoryStorage()).hasPassword)
-        let store = ProfileStore(defaults: UserDefaults(suiteName: UUID().uuidString)!,
-                                 vault: PasswordVault(storage: UnavailableStorage()))
-        XCTAssertTrue(store.isLocked)
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        XCTAssertTrue(ProfileStore(defaults: defaults, vault: PasswordVault(storage: MemoryStorage())).setPassword("garden"))
+        let store = ProfileStore(defaults: defaults, vault: PasswordVault(storage: UnavailableStorage()))
+        XCTAssertTrue(store.isLocked, "a password was set, and the Keychain can't be read: stay locked")
         store.refreshPasswordState()
         XCTAssertTrue(store.isLocked)
+    }
+
+    func testAKeychainErrorNeverLocksSettingsThatWereNeverLocked() {
+        let store = ProfileStore(defaults: UserDefaults(suiteName: UUID().uuidString)!,
+                                 vault: PasswordVault(storage: UnavailableStorage()))
+        XCTAssertFalse(store.isLocked)
     }
 
     // MARK: #146, #147
