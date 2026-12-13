@@ -88,7 +88,7 @@ Status key:
 | 33 | Hide screens: Portion Summary and Videos can be hidden. | Built (Me → Screens: "Show Insights" and "Show Learn") but hidden for now behind `FeatureFlags.screenToggles = false`. Flip the flag to bring it back. | ✅ |
 | 34 | Install prompt for the home screen. | Nouri is a native app installed from the App Store or TestFlight, so there's nothing to prompt. | ➖ |
 | 35 | Photo clean-up: photos shrunk, deleted from the device after 28 days. | Photos are resized to 1024 px JPEG when saved. Photos are kept by default. Me → Photos shows how many there are and their size, offers "Remove photos after 28 days" (runs `PhotoCleanup` at launch), and a button to remove photos older than 28 days now. | ✅ |
-| 36 | On-device usage log dashboard: sessions, clicks, searches, errors, logging methods, most-logged meal, daily logging trend. | `UsageLog` (SwiftData `UsageEvent`, on device only, kept 180 days). Searches are counted, never stored as text. Me → Usage log shows a dashboard with all seven measures and a trend chart. | ✅ |
+| 36 | On-device usage log dashboard: sessions, clicks, searches, errors, logging methods, most-logged meal, daily logging trend. | `UsageLog` (SwiftData `UsageEvent`, on device only, kept 180 days). Searches are counted, never stored as text. Me → Usage log shows all seven measures: your meals with their glyphs (most-logged first), the days you logged in the last 14 days, how you log, searches, then visits, buttons tapped, tabs and problems for bug reports. | ✅ |
 
 ## Product rules that sit alongside these
 
@@ -112,4 +112,5 @@ Status key:
 - After saving a meal, a small banner above the tab bar shows what landed, with Undo and a dismiss button, for about 6 seconds (longer with VoiceOver). It never blocks the app. The banner is opaque. Undo removes only that save's foods and puts back only what a later edit hasn't changed.
 - At accessibility text sizes, Today's meal chip and Add button scroll below the plate instead of floating over it. At other sizes they sit in a fixed bar below the scrolling content, which fades out just above them, so the usual chips never pass underneath (#126). Today and Insights keep a canvas backdrop behind the status bar. In the Add sheet, the save bar steps aside while you type until a food is chosen.
 - "Didn't eat" is only offered for a slot with nothing in it; it never hides a photo, note or food.
+- Me → Usage log counts a meal only while it stands: "didn't eat" is counted on its own, and an undone save or undone "didn't eat" is taken back (#129). Buttons and errors are shown in plain words; an error's original text sits under Details with a Copy button (#130). The logging trend shows a meal glyph on each day with a meal and leaves other days blank, never an empty bar (#131).
 - Follow `docs/DESIGN.md` for how things look. This file governs *what* the app must do.

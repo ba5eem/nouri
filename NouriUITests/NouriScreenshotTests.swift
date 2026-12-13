@@ -100,6 +100,24 @@ final class NouriScreenshotTests: XCTestCase {
         }
     }
 
+    /// Me → Usage log (#129–#132), in normal and very large text.
+    func testUsageLog() throws { usageLog("usage") }
+    func testUsageLogLargeText() throws { usageLog("usage-largetext", largeText: true) }
+
+    private func usageLog(_ name: String, largeText: Bool = false) {
+        launch(name, seed: true, largeText: largeText)
+        app.buttons["Me"].tap()
+        let link = app.buttons["Usage log"]
+        XCTAssertTrue(scrollTo(link, tries: 12), "Usage log not found")
+        link.tap()
+        sleep(1)
+        snap("usage-log")
+        for i in 1...(largeText ? 5 : 3) {
+            scrollDown()
+            snap("usage-log-scrolled-\(i)")
+        }
+    }
+
     // MARK: Every tab, in three looks
 
     func testTabsLight() throws { tour("light") }
