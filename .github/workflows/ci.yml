@@ -47,9 +47,38 @@ jobs:
           DEST=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next('id='+x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
           xcodebuild test \
             -project Nouri.xcodeproj -scheme Nouri \
-            -destination "$DEST" -only-testing:NouriUITests \
+            -destination "$DEST" -only-testing:NouriUITests -skip-testing:NouriUITests/AppStoreScreenshotTests \
             -parallel-testing-enabled NO -resultBundlePath UIScreens.xcresult \
             CODE_SIGNING_ALLOWED=NO | tee xcodebuild-ui.log
+
+      - name: App Store screenshots (6.9-inch iPhone)
+        # Clean screens for the listing: the largest iPhone, a 9:41 status bar, seeded meals.
+        # tools/appstore/compose.mjs adds the headlines. Not a release gate.
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'] in ('iPhone 16 Pro Max','iPhone 17 Pro Max','iPhone 16 Plus')]; print(c[0]['udid'])")
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
+            --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+          xcodebuild test \
+            -project Nouri.xcodeproj -scheme Nouri \
+            -destination "id=$UDID" -only-testing:NouriUITests/AppStoreScreenshotTests \
+            -parallel-testing-enabled NO -resultBundlePath StoreScreens.xcresult \
+            CODE_SIGNING_ALLOWED=NO | tee xcodebuild-store.log
+          mkdir -p store-screenshots
+          xcrun xcresulttool export attachments --path StoreScreens.xcresult --output-path store-raw
+          python3 .github/scripts/name_screenshots.py store-raw store-screenshots
+          ls store-screenshots
+
+      - name: Upload App Store screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-screenshots
+          path: store-screenshots
+          if-no-files-found: ignore
 
       - name: Export screenshots
         if: always()
@@ -78,6 +107,20 @@ jobs:
             CODE_SIGNING_ALLOWED=NO | tee xcodebuild-release.log
           test -f "$(find ~/Library/Developer/Xcode/DerivedData -path '*Release-iphoneos/Nouri.app/PrivacyInfo.xcprivacy' | head -1)"
 
+      - name: App size
+        # The unsigned Release bundle before App Store thinning and compression; the download is smaller.
+        run: |
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -type d -path '*Release-iphoneos/Nouri.app' | head -1)
+          {
+            echo "### App size"
+            echo ""
+            echo "Release bundle (before App Store thinning and compression): **$(du -sh "$APP" | cut -f1)**"
+            echo ""
+            echo "| Size | Largest items |"
+            echo "|---:|---|"
+            du -sk "$APP"/* | sort -rn | head -8 | while read k f; do echo "| $((k / 1024)).$(( (k % 1024) * 10 / 1024 )) MB | ${f##*/} |"; done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
@@ -86,4 +129,5 @@ jobs:
           path: |
             TestResults.xcresult
             UIScreens.xcresult
+            StoreScreens.xcresult
             xcodebuild-*.log
