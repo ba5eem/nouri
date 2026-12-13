@@ -158,15 +158,15 @@ final class SecurityFixTests: XCTestCase {
         MealLog.log([DraftFood(food: pear, portion: pear.portions[0])], meal: .lunch, day: .now, photo: nil,
                     note: "With friends", method: "search", context: context)
         let lunch = try XCTUnwrap(entries().first)
-        let count = lunch.itemCount
         XCTAssertTrue(MealLog.logPhotoOnly(photo: TestPhoto.blue, note: "  ", itemCount: 9, meal: .lunch, day: .now,
                                            context: context))
         XCTAssertEqual(lunch.note, "With friends")
-        XCTAssertEqual(lunch.itemCount, count)
+        XCTAssertEqual(lunch.itemCount, 9, "a meal with no count yet takes the photo's")
         XCTAssertEqual(lunch.method, "search")
-        XCTAssertTrue(MealLog.logPhotoOnly(photo: TestPhoto.blue, note: "Seconds", itemCount: 9, meal: .lunch, day: .now,
+        XCTAssertTrue(MealLog.logPhotoOnly(photo: TestPhoto.blue, note: "Seconds", itemCount: 2, meal: .lunch, day: .now,
                                            context: context))
         XCTAssertEqual(lunch.note, "With friends\nSeconds")
+        XCTAssertEqual(lunch.itemCount, 9, "a count already set stays")
         XCTAssertEqual(lunch.foods.count, 1)
     }
 }
