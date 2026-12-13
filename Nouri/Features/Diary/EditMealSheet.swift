@@ -96,10 +96,12 @@ struct EditMealSheet: View {
                 if let data = entry.photo, let image = UIImage(data: data) {
                     PhotoTagView(image: image, meal: entry.meal, drafts: $tagDrafts,
                                  onPhotoOnly: { note, count in
-                                     entry.note = note
+                                     // The form opens with the meal's note, so what's saved is what the person kept (#139).
+                                     entry.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
                                      entry.itemCount = count
                                      MealLog.save(context)
                                  },
+                                 photoOnlyNote: entry.note,
                                  onRetake: { cameraTarget = .meal })
                 }
             }
@@ -142,8 +144,7 @@ struct EditMealSheet: View {
                 if entry.isDeleted { dismiss() }
             }
             Button("I did eat — add food") {
-                entry.skipped = false
-                MealLog.save(context)
+                guard MealLog.markEaten(entry, context: context) else { return }
                 dismiss()
                 onAddMore(entry.meal, entry.day)
             }
@@ -309,7 +310,7 @@ struct EditMealSheet: View {
     private func loadPhoto(_ item: PhotosPickerItem?, apply: @escaping (Data?) -> Void) {
         guard let item else { return }
         Task { @MainActor in
-            if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
+            if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage.downsampled(from: data) {
                 apply(image.mealPhotoData())
                 MealLog.save(context)
             }

@@ -170,7 +170,14 @@ enum AskPip {
     static func answer(_ question: Question, day: DayEvidence, targets: PlateTargets,
                        character: PipCharacter, seed: Int = 0) -> Answer {
         let focus = question.group ?? roomiest(day: day, targets: targets)
-        let idea = focus.map { pick(ideas(for: $0), seed) }
+        // A group the eating pattern leaves out (paleo, keto) never gets a food idea (#140).
+        let idea = focus.flatMap { targets.amount(for: $0) > 0 ? pick(ideas(for: $0), seed) : nil }
+        if let group = focus, targets.amount(for: group) == 0 {
+            return Answer(tone: .partway,
+                          text: character.opener(.partway, seed: seed) + " Your eating pattern leaves out \(phrase(group)), so there’s nothing to aim for here.",
+                          detail: day.hasAmounts ? detail(nil, day: day, targets: targets) : "Only foods added to a meal are counted.",
+                          group: group)
+        }
         // Without foods recorded, Pip can't count anything, and says so.
         guard day.hasAmounts else {
             let why: String
@@ -188,17 +195,15 @@ enum AskPip {
         }
         if question == .colorful { return colorful(day: day, targets: targets, character: character, seed: seed) }
         guard let group = focus else {
+            // Every group in the plan reached its amount; with paleo or keto that isn't all five (#140).
+            let all = FoodGroup.plateGroups.allSatisfy { targets.amount(for: $0) > 0 }
+            let text = all ? "Every food group reached its amount in what you’ve recorded today. What a plate!"
+                : "Every food group in your eating pattern reached its amount today. What a plate!"
             return Answer(tone: .plenty,
-                          text: character.opener(.plenty, seed: seed) + " Every food group shows up in what you’ve recorded today. What a plate!",
+                          text: character.opener(.plenty, seed: seed) + " " + text,
                           detail: detail(nil, day: day, targets: targets), group: nil)
         }
         let recorded = day.total.amount(for: group)
-        if targets.amount(for: group) == 0 {
-            // Keto and paleo leave some groups out (#112): nothing to aim for, so no suggestion.
-            return Answer(tone: .partway,
-                          text: character.opener(.partway, seed: seed) + " Your eating pattern leaves out \(phrase(group)), so there’s nothing to aim for here.",
-                          detail: detail(nil, day: day, targets: targets), group: group)
-        }
         let tone = tone(recorded: recorded, amount: targets.amount(for: group))
         let body: String
         if question == .roundOut {
@@ -217,18 +222,22 @@ enum AskPip {
                       detail: detail(group, day: day, targets: targets), group: group)
     }
 
-    /// How many of the five plate groups show up in today's recorded foods (#111). Any amount counts.
+    /// How many of the plan's plate groups show up in today's recorded foods (#111). Any amount counts.
+    /// Groups the eating pattern leaves out (paleo, keto) are neither counted nor suggested (#140).
     private static func colorful(day: DayEvidence, targets: PlateTargets, character: PipCharacter, seed: Int) -> Answer {
-        let groups = FoodGroup.plateGroups
+        let groups = FoodGroup.plateGroups.filter { targets.amount(for: $0) > 0 }
         let present = groups.filter { day.total.amount(for: $0) > 0 }
-        let tone: Tone = present.count == groups.count ? .plenty : (present.count >= 3 ? .partway : .open)
+        let whole = groups.count == FoodGroup.plateGroups.count
+        let tone: Tone = present.count == groups.count ? .plenty
+            : (present.count * 5 >= groups.count * 3 ? .partway : .open)
         let body: String
         if present.count == groups.count {
-            body = "All five food groups are on today’s plate. That’s a rainbow!"
+            body = whole ? "All five food groups are on today’s plate. That’s a rainbow!"
+                : "Every food group in your eating pattern is on today’s plate. That’s a rainbow!"
         } else {
             let next = groups.first { !present.contains($0) } ?? .vegetables
-            let count = present.count == 0 ? "No food groups" : "\(present.count) of 5 food groups"
-            body = "\(count) on today’s plate so far. \(capitalized(pick(ideas(for: next), seed))) would add some \(phrase(next))."
+            let count = present.count == 0 ? "No food groups" : "\(present.count) of \(groups.count) food groups"
+            body = "\(count) \(whole ? "" : "in your eating pattern ")on today’s plate so far. \(capitalized(pick(ideas(for: next), seed))) would add some \(phrase(next))."
         }
         var lines: [String] = []
         if !present.isEmpty { lines.append("On the plate: " + present.map { $0.name.lowercased() }.joined(separator: ", ") + ".") }

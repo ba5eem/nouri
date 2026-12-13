@@ -1,3 +1,4 @@
+import SwiftData
 import XCTest
 @testable import Nouri
 
@@ -33,6 +34,43 @@ final class UsageSummaryTests: XCTestCase {
         ])
         XCTAssertEqual(s.meals.map(\.method), ["search", "search"], "the usual dinner was undone")
         XCTAssertEqual(s.meals.map(\.meal), [.dinner, .lunch])
+    }
+
+    // #141
+    func testUndoOnlyCancelsTheSameDaysSave() {
+        let s = UsageSummary(items: [
+            item(.mealLogged, "skipped|lunch|20261210", at: 0),
+            item(.mealLogged, "skipped|lunch|20261212", at: 1),
+            item(.mealUndone, "skipped|lunch|20261210", at: 2),
+        ])
+        XCTAssertEqual(s.skipped, 1, "the undo takes back Dec 10, not the later Dec 12 skip")
+    }
+
+    // #141
+    func testUndoWhoseSaveAgedOutCancelsNothing() {
+        let s = UsageSummary(items: [
+            item(.mealLogged, "search|dinner|20261212", at: 0),
+            item(.mealLogged, "skipped|dinner|20261212", at: 1),
+            item(.mealUndone, "skipped|dinner|20261101", at: 2),
+        ])
+        XCTAssertEqual(s.skipped, 1)
+        XCTAssertEqual(s.meals.count, 1)
+    }
+
+    // #141: Diary's "I did eat" records the undo of the skip.
+    func testMarkEatenRecordsTheUndo() throws {
+        let container = try NouriStore.makeContainer(inMemory: true)
+        let context = container.mainContext
+        UsageLog.shared.configure(container)
+        let day = Date()
+        XCTAssertTrue(MealLog.skip(.lunch, day: day, context: context))
+        let entry = try XCTUnwrap(try context.fetch(FetchDescriptor<MealEntry>()).first)
+        XCTAssertTrue(MealLog.markEaten(entry, context: context))
+        XCTAssertFalse(entry.skipped)
+        let events = try ModelContext(container).fetch(FetchDescriptor<UsageEvent>())
+        XCTAssertEqual(UsageSummary(events).skipped, 0, "the Diary's \"I did eat\" takes the skip back")
+        XCTAssertTrue(events.contains { $0.detail == "skipped|lunch|\(CivilDay.key(for: day))" })
+        withExtendedLifetime(container) {}
     }
 
     // #129

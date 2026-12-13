@@ -140,6 +140,7 @@ struct LogSheet: View {
                 if let photo {
                     PhotoTagView(image: photo, meal: meal, drafts: $drafts,
                                  onPhotoOnly: { note, count in savePhotoOnly(note: note, count: count) },
+                                 photoOnlyNotice: photoOnlyNotice,
                                  onRetake: {
                                      Task { @MainActor in
                                          try? await Task.sleep(for: .milliseconds(450))
@@ -151,7 +152,7 @@ struct LogSheet: View {
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
                 Task { @MainActor in
-                    if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
+                    if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage.downsampled(from: data) {
                         replacePhoto(with: image)
                         tagging = true
                     }
@@ -428,6 +429,18 @@ struct LogSheet: View {
                                        method: method, context: context) else { return }
         dismiss()
         onLogged(logged, meal)
+    }
+
+    /// What "Photo only" does to a meal that already has things in it (#139). Nil for an empty meal.
+    private var photoOnlyNotice: String? {
+        guard let existing = MealLog.entry(for: meal, on: day, in: entries),
+              existing.photo != nil || !existing.foods.isEmpty || !existing.note.isEmpty else { return nil }
+        var text = "This \(meal.name.lowercased()) already has things saved: its foods and note stay, and a description you add goes after the note."
+        if existing.photo != nil {
+            text += " This photo replaces the one saved"
+            text += existing.foods.contains { $0.tag != nil } ? ", and the pins on that one are cleared." : "."
+        }
+        return text
     }
 
     private func savePhotoOnly(note: String, count: Int) {

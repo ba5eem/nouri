@@ -130,4 +130,48 @@ final class AskPipTests: XCTestCase {
         XCTAssertEqual(all.tone, .plenty)
         XCTAssertTrue(all.text.contains("rainbow"), all.text)
     }
+
+    // #140: paleo leaves out grains and dairy, keto leaves out grains.
+    private var paleo: PlateTargets { var t = targets; t.grains = 0; t.dairy = 0; return t }
+    private var keto: PlateTargets { var t = targets; t.grains = 0; t.fruit = 0.5; return t }
+
+    func testLeftOutGroupGetsNoIdeaEvenOnAnEmptyDay() {
+        for day in [DayEvidence(kind: .nothing), foods(Nutrients(vegetables: 1))] {
+            let answer = AskPip.answer(.grains, day: day, targets: keto, character: .puff)
+            XCTAssertTrue(answer.text.contains("leaves out"), answer.text)
+            XCTAssertFalse(answer.text.contains("How about"), answer.text)
+        }
+    }
+
+    func testRoundOutStaysInsideThePattern() {
+        for day in [DayEvidence(kind: .nothing), foods(Nutrients(fruit: 2, vegetables: 1)),
+                    foods(Nutrients(fruit: 2, vegetables: 5, protein: 7))] {
+            let answer = AskPip.answer(.roundOut, day: day, targets: paleo, character: .blossom, seed: 3)
+            XCTAssertNotEqual(answer.group, .grains)
+            XCTAssertNotEqual(answer.group, .dairy)
+        }
+        let met = AskPip.answer(.roundOut, day: foods(Nutrients(fruit: 2, vegetables: 5, protein: 7)),
+                                targets: paleo, character: .blossom)
+        XCTAssertEqual(met.tone, .plenty)
+        XCTAssertTrue(met.text.contains("in your eating pattern"), met.text)
+        let usual = AskPip.answer(.roundOut, day: foods(Nutrients(fruit: 2, vegetables: 3, grains: 6, protein: 6, dairy: 3)),
+                                  targets: targets, character: .blossom)
+        XCTAssertFalse(usual.text.contains("eating pattern"), usual.text)
+    }
+
+    func testColorfulCountsOnlyThePatternsGroups() {
+        let empty = AskPip.answer(.colorful, day: foods(Nutrients()), targets: paleo, character: .puff)
+        XCTAssertTrue(empty.text.contains("No food groups"), empty.text)
+        let two = AskPip.answer(.colorful, day: foods(Nutrients(fruit: 1, vegetables: 1)), targets: paleo, character: .puff)
+        XCTAssertTrue(two.text.contains("2 of 3 food groups"), two.text)
+        XCTAssertTrue(two.text.contains("protein"), "the idea is for the missing protein foods: \(two.text)")
+        let all = AskPip.answer(.colorful, day: foods(Nutrients(fruit: 1, vegetables: 1, protein: 1)), targets: paleo, character: .puff)
+        XCTAssertEqual(all.tone, .plenty)
+        XCTAssertTrue(all.text.contains("rainbow"), all.text)
+        let ketoFour = AskPip.answer(.colorful, day: foods(Nutrients(fruit: 1, vegetables: 1, protein: 1, dairy: 1)),
+                                     targets: keto, character: .puff)
+        XCTAssertEqual(ketoFour.tone, .plenty, ketoFour.text)
+        let usual = AskPip.answer(.colorful, day: foods(Nutrients(fruit: 1, vegetables: 1)), targets: targets, character: .puff)
+        XCTAssertTrue(usual.text.contains("2 of 5 food groups"), usual.text)
+    }
 }

@@ -55,22 +55,26 @@ struct UsageSummary {
         for item in items { byName[item.name, default: []].append(item) }
         func all(_ e: UsageLog.Event) -> [Item] { byName[e.rawValue] ?? [] }
 
-        // Each undo cancels the latest earlier save of the same meal and kind.
+        // Each undo cancels the latest earlier save of the same meal and kind. Newer events carry the
+        // meal's day, and then only a save for that day counts, so an undo whose save has aged out of
+        // the log never takes back a different day's meal (#141). Older events without a day pair as before.
         let logged = all(.mealLogged).sorted { $0.date < $1.date }
+        let parts = logged.map { Self.mealParts($0.detail) }
         var cancelled = Set<Int>()
         for undo in all(.mealUndone).sorted(by: { $0.date < $1.date }) {
-            let (kind, meal) = Self.split(undo.detail)
+            let (kind, meal, day) = Self.mealParts(undo.detail)
             let match = logged.indices.last(where: { i in
-                let (method, m) = Self.split(logged[i].detail)
+                let (method, m, d) = parts[i]
                 return !cancelled.contains(i) && logged[i].date <= undo.date && m == meal
                     && (method == "skipped") == (kind == "skipped")
+                    && (day == nil || d == day)
             })
             if let match { cancelled.insert(match) }
         }
         var meals: [LoggedMeal] = []
         var skipped = 0
         for (i, item) in logged.enumerated() where !cancelled.contains(i) {
-            let (method, raw) = Self.split(item.detail)
+            let (method, raw, _) = parts[i]
             if method == "skipped" { skipped += 1; continue }
             guard let meal = Meal(rawValue: raw) else { continue }
             meals.append(LoggedMeal(meal: meal, method: method, date: item.date))
@@ -181,9 +185,10 @@ struct UsageSummary {
         return ("Something went wrong", "Nouri recorded this to help with bug reports.")
     }
 
-    private static func split(_ detail: String) -> (String, String) {
-        let parts = detail.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
-        return (parts.first ?? "", parts.count > 1 ? parts[parts.count - 1] : "")
+    /// "method|meal" or "method|meal|dayKey".
+    private static func mealParts(_ detail: String) -> (String, String, Int?) {
+        let p = detail.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        return (p.first ?? "", p.count > 1 ? p[1] : "", p.count > 2 ? Int(p[2]) : nil)
     }
 
     private static func ranked(_ names: [String]) -> [(String, Int)] {

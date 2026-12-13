@@ -42,7 +42,13 @@ struct RestoreButton: View {
             let outcome = await Task.detached(priority: .userInitiated) { () -> Swift.Result<DataImport.Plan, Error> in
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                do { return .success(try DataImport.parse(Data(contentsOf: url))) } catch { return .failure(error) }
+                do {
+                    // Checked before reading, so a huge file is never loaded into memory (#146).
+                    if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > DataImport.Limits.fileBytes {
+                        throw DataImport.ImportError.tooLarge
+                    }
+                    return .success(try DataImport.parse(Data(contentsOf: url, options: .mappedIfSafe)))
+                } catch { return .failure(error) }
             }.value
             reading = false
             switch outcome {
@@ -68,7 +74,8 @@ struct RestoreSheet: View {
 
     private var summary: DataImport.Summary { DataImport.summary(of: file) }
     /// What restoring would do right now: the same comparison the restore itself uses (#79).
-    private var planned: DataImport.Result { DataImport.preview(file, replace: replace, context: context) }
+    /// Worked out when the sheet opens and when Replace changes, not on every redraw (#150).
+    @State private var planned = DataImport.Result()
     private var canRestore: Bool { replace ? file.canReplace : file.hasRecords }
 
     var body: some View {
@@ -108,6 +115,7 @@ struct RestoreSheet: View {
             }
             .saveProblemAlert(inSheet: true)
             .onAppear { restoreProfile = summary.hasProfile && !profileStore.profile.isComplete }
+            .task(id: replace) { planned = DataImport.preview(file, replace: replace, context: context) }
         }
         .interactiveDismissDisabled(result == nil)
     }
@@ -160,6 +168,7 @@ struct RestoreSheet: View {
     @ViewBuilder private func notes(_ r: DataImport.Result) -> some View {
         let lines = [
             r.keptBoth > 0 ? "\(r.keptBoth) favorite or food with the same name but different contents is kept as well, marked “from backup”." : nil,
+            r.pinsAdded > 0 ? "\(r.pinsAdded) photo \(r.pinsAdded == 1 ? "pin goes" : "pins go") back on foods already here, because their photo comes back too." : nil,
             r.pinsLeftOff > 0 ? "\(r.pinsLeftOff) photo \(r.pinsLeftOff == 1 ? "pin is" : "pins are") left off: the meal here keeps its own photo, and those pins belong to a different one." : nil,
             replace && !file.canReplace ? "There are no meals or water in this backup to replace with, so replacing isn’t available." : nil
         ].compactMap { $0 }

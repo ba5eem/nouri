@@ -49,6 +49,7 @@ struct NouriApp: App {
             switch phase {
             case .active:
                 if store.container == nil { store.open() }
+                profileStore.refreshPasswordState()  // the Keychain may not have been readable at launch (#145)
                 UsageLog.shared.startSession()
                 // Reshuffle the water jokes. The breaks repeat weekly on their own, so this is only for variety (#67).
                 if profileStore.profile.waterReminders {

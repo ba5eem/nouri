@@ -14,7 +14,12 @@ struct PasswordVault {
     static let rounds: UInt32 = 210_000
     var storage: SecretStorage = KeychainStorage(account: "nouri.settingsPassword")
 
-    var hasPassword: Bool { storage.read() != nil }
+    /// Fails closed: a Keychain that can't be read right now (a locked phone, a launch before first unlock)
+    /// counts as a password being set, never as none (#145).
+    var hasPassword: Bool { storage.presence() != .absent }
+
+    /// Whether a password is set, as far as the Keychain can say right now.
+    var presence: SecretPresence { storage.presence() }
 
     func set(_ password: String) -> Bool {
         var salt = Data(count: 16)
@@ -55,10 +60,18 @@ struct PasswordVault {
     }
 }
 
+enum SecretPresence: Equatable { case present, absent, unavailable }
+
 protocol SecretStorage {
     func read() -> Data?
     func write(_ data: Data) -> Bool
     func delete()
+    /// Present, absent, or unreadable right now. Only "absent" may be read as "no password".
+    func presence() -> SecretPresence
+}
+
+extension SecretStorage {
+    func presence() -> SecretPresence { read() == nil ? .absent : .present }
 }
 
 struct KeychainStorage: SecretStorage {
@@ -78,6 +91,18 @@ struct KeychainStorage: SecretStorage {
         return result as? Data
     }
 
+    func presence() -> SecretPresence {
+        var q = query
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: AnyObject?
+        switch SecItemCopyMatching(q as CFDictionary, &result) {
+        case errSecSuccess: return .present
+        case errSecItemNotFound: return .absent
+        default: return .unavailable
+        }
+    }
+
     func write(_ data: Data) -> Bool {
         delete()
         var q = query
@@ -87,6 +112,14 @@ struct KeychainStorage: SecretStorage {
     }
 
     func delete() { SecItemDelete(query as CFDictionary) }
+}
+
+/// For tests: a Keychain that can't be read, as on a locked phone.
+final class UnavailableStorage: SecretStorage {
+    func read() -> Data? { nil }
+    func write(_ data: Data) -> Bool { false }
+    func delete() {}
+    func presence() -> SecretPresence { .unavailable }
 }
 
 /// For tests.

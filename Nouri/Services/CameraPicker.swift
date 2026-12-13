@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import ImageIO
 
 /// The system camera, used only when the person taps the camera button.
 struct CameraPicker: UIViewControllerRepresentable {
@@ -36,6 +37,25 @@ struct CameraPicker: UIViewControllerRepresentable {
 }
 
 extension UIImage {
+    /// A picked photo, decoded at most `maxPixels` on its long side with ImageIO, so a photo with huge
+    /// dimensions never becomes a full-size bitmap in memory (#151). Nil when the data isn't an image,
+    /// or has an absurd number of pixels.
+    static func downsampled(from data: Data, maxPixels: CGFloat = 2048) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              CGImageSourceGetCount(source) > 0 else { return nil }
+        if let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int,
+           w * h > DataImport.Limits.photoPixels { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+
     /// A compact JPEG for storing with a meal: at most `maxPixels` on the long side, in real pixels.
     /// The renderer's scale is fixed at 1; by default it uses the screen's (3× on most iPhones),
     /// which made "1024" photos 3072 pixels wide (#39). Drawing applies the photo's orientation, so the JPEG is upright.

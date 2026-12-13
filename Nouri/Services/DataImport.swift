@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import CoreGraphics
+import ImageIO
 
 /// Restores a Nouri JSON export (#70), in three steps:
 /// 1. `parse` reads any supported export (versions 1–4) into a validated `Plan`. Nothing on the phone changes,
@@ -12,13 +13,30 @@ import CoreGraphics
 enum DataImport {
     static let supportedVersions = 1...DataExport.schemaVersion
 
+    /// Limits that keep a huge or crafted file from exhausting memory or filling the store (#146).
+    /// Far above a real diary: six meals a day for ten years is about 22,000 meals.
+    enum Limits {
+        static let fileBytes = 250 * 1024 * 1024
+        static let meals = 40_000
+        static let foodsPerMeal = 300
+        static let water = 150_000
+        static let favorites = 5_000
+        static let myFoods = 10_000
+        /// A restored photo larger than this on its long side is redrawn at the camera's 1024 px (#149).
+        static let photoSide = 2_048
+        /// A photo with more pixels than this is not decoded at all.
+        static let photoPixels = 100_000_000
+    }
+
     enum ImportError: LocalizedError, Equatable {
         case notNouri
         case newerVersion(Int)
+        case tooLarge
         var errorDescription: String? {
             switch self {
             case .notNouri: return "This file isn’t a Nouri export."
             case .newerVersion: return "This backup was made by a newer version of Nouri. Update Nouri on this phone, then try again."
+            case .tooLarge: return "This file is larger than any Nouri backup, so it wasn’t opened. Nothing on this phone changed."
             }
         }
     }
@@ -150,6 +168,7 @@ enum DataImport {
     // MARK: - Reading
 
     static func parse(_ data: Data, now: Date = .now) throws -> Plan {
+        guard data.count <= Limits.fileBytes else { throw ImportError.tooLarge }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let file = try decoder.decode(File.self, from: data)
@@ -161,6 +180,10 @@ enum DataImport {
         let version = file.schemaVersion ?? 1
         if version > supportedVersions.upperBound { throw ImportError.newerVersion(version) }
         guard supportedVersions.contains(version) else { throw ImportError.notNouri }
+
+        guard (file.meals?.count ?? 0) <= Limits.meals, (file.water?.count ?? 0) <= Limits.water,
+              (file.favorites?.count ?? 0) <= Limits.favorites, (file.myFoods?.count ?? 0) <= Limits.myFoods
+        else { throw ImportError.tooLarge }
 
         var plan = Plan(version: version, exportedAt: file.exportedAt, profile: file.profile)
         for raw in file.meals ?? [] {
@@ -185,8 +208,9 @@ enum DataImport {
     /// "2026-12-07" → 20261207, only for a real calendar date in a sensible year.
     static func key(for date: String, now: Date = .now) -> Int? {
         let parts = date.split(separator: "-").map { Int($0) }
+        // The year is checked before it's multiplied, so a huge one can't overflow (#147).
         guard parts.count == 3, let y = parts[0], let m = parts[1], let d = parts[2],
-              (1...12).contains(m), (1...31).contains(d) else { return nil }
+              (1...9_999).contains(y), (1...12).contains(m), (1...31).contains(d) else { return nil }
         let key = y * 10_000 + m * 100 + d
         return isRealDay(key, now: now) ? key : nil
     }
@@ -208,8 +232,32 @@ enum DataImport {
 
     private static func photo(_ base64: String?) -> (data: Data?, broken: Bool) {
         guard let base64, !base64.isEmpty else { return (nil, false) }
-        guard let data = Data(base64Encoded: base64), !data.isEmpty else { return (nil, true) }
-        return (data, false)
+        guard let data = Data(base64Encoded: base64), !data.isEmpty, let checked = checkedPhoto(data) else { return (nil, true) }
+        return (checked, false)
+    }
+
+    /// A restored photo must be a real image of a sensible size (#149). Photos Nouri made itself (at most 1024 px)
+    /// are kept byte for byte, so restoring twice still finds them already here. A larger one is redrawn at 1024 px,
+    /// like a camera photo, from a thumbnail, so the full bitmap is never decoded.
+    static func checkedPhoto(_ data: Data) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              CGImageSourceGetCount(source) > 0,
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = props[kCGImagePropertyPixelWidth] as? Int, let height = props[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0, width * height <= Limits.photoPixels
+        else { return nil }
+        if max(width, height) <= Limits.photoSide && data.count <= 3 * 1024 * 1024 { return data }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 1024,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        guard let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dest, thumb, [kCGImageDestinationLossyCompressionQuality: 0.75] as CFDictionary)
+        return CGImageDestinationFinalize(dest) ? out as Data : nil
     }
 
     private static func validMeal(_ item: FileMeal, plan: inout Plan, now: Date) -> PlannedMeal? {
@@ -231,6 +279,7 @@ enum DataImport {
         if main.broken || leftover.broken { return nil }
         let loggedAt = item.loggedAt ?? start
         var foods: [PlannedFood] = []
+        guard (item.foods?.count ?? 0) <= Limits.foodsPerMeal else { return nil }
         for raw in item.foods ?? [] {
             guard let f = raw.value, let food = validFood(f, fallback: loggedAt) else { return nil }
             foods.append(food)
@@ -293,8 +342,11 @@ enum DataImport {
             }
     }
 
+    /// The IDs My foods can have: negative, and far from Int.min so arithmetic on them can't overflow (#148).
+    static let personalFoodIDs = -1_000_000_000_000 ... -1
+
     private static func validPersonalFood(_ f: DataExport.ExportedPersonalFood) -> Bool {
-        !f.name.trimmingCharacters(in: .whitespaces).isEmpty && finite(f.servingGrams, in: 0.1...5_000)
+        personalFoodIDs.contains(f.foodID) && !f.name.trimmingCharacters(in: .whitespaces).isEmpty && finite(f.servingGrams, in: 0.1...5_000)
             && [f.groupAmount, f.calories, f.saturatedFat, f.addedSugar].allSatisfy { finite($0, in: 0...100_000) }
     }
 
@@ -342,6 +394,8 @@ enum DataImport {
         var keptBoth = 0
         /// Photo pins left off because the meal here keeps its own, different photo (#83).
         var pinsLeftOff = 0
+        /// Pins put back on foods already here, because their photo came back with this restore (#142).
+        var pinsAdded = 0
         var profileRestored = false
     }
 
@@ -358,6 +412,7 @@ enum DataImport {
             var label: String
             var quantity: Double
             var addedAt: Date
+            var hasPin = false
         }
         struct SlotState: Sendable {
             var photo: Data?
@@ -390,6 +445,8 @@ enum DataImport {
         var foods: [Int] = []
         /// Pins only travel with the photo they were placed on.
         var keepPins = true
+        /// Foods already on the phone with no pin, given the file's pin because the file's photo is the one kept (#142).
+        var pinFills: [Int] = []
     }
 
     struct NamedChange: Sendable {
@@ -421,7 +478,8 @@ enum DataImport {
                 s.meals[Snapshot.Slot(dayKey: e.dayKey, meal: e.meal)] = Snapshot.SlotState(
                     photo: e.photo, hasLeftover: e.leftoverPhoto != nil, hasNote: !e.note.isEmpty,
                     hasCount: e.itemCount != 0, hasMethod: !e.method.isEmpty,
-                    foods: e.foods.map { .init(foodID: $0.foodID, label: $0.portionLabel, quantity: $0.quantity, addedAt: $0.addedAt) })
+                    foods: e.foods.map { .init(foodID: $0.foodID, label: $0.portionLabel, quantity: $0.quantity, addedAt: $0.addedAt,
+                                               hasPin: $0.tag != nil) })
             }
             s.water = ((try? context.fetch(FetchDescriptor<WaterSip>())) ?? [])
                 .map { PlannedWater(dayKey: $0.dayKey, at: $0.at, milliliters: $0.milliliters) }
@@ -466,6 +524,24 @@ enum DataImport {
             && abs(a.addedAt.timeIntervalSince(b.addedAt)) < 1
     }
 
+    private struct FoodKey: Hashable {
+        var foodID: Int
+        var label: String
+        init(_ p: Snapshot.FoodPrint) { foodID = p.foodID; label = p.label }
+    }
+
+    /// The next My foods ID below every one in use, without overflowing (#148). Deterministic, so the preview
+    /// and the restore agree.
+    static func freshID(after used: Set<Int>) -> Int {
+        let lowest = used.filter { personalFoodIDs.contains($0) }.min() ?? 0
+        var id = lowest - 1
+        while used.contains(id) || !personalFoodIDs.contains(id) {
+            id = id < personalFoodIDs.lowerBound ? -1 : id - 1
+            if id == lowest { break }
+        }
+        return id
+    }
+
     /// Works out every change without touching the phone. Each record here matches at most one record
     /// in the file, so two separate splashes or servings stay two, and restoring twice adds nothing.
     static func compare(_ plan: Plan, with snapshot: Snapshot) -> Changes {
@@ -489,9 +565,9 @@ enum DataImport {
                 changes.result.keptBoth += 1
             }
             var id = f.foodID
-            if id >= 0 || usedIDs.contains(id) {
+            if !personalFoodIDs.contains(id) || usedIDs.contains(id) {
                 // That ID means another food here (or isn't a My foods ID at all): give it a new one.
-                id = min(-1, (usedIDs.min() ?? 0) - 1)
+                id = freshID(after: usedIDs)
                 if f.foodID < 0 { changes.idMap[f.foodID] = id }
             }
             usedIDs.insert(id)
@@ -510,12 +586,22 @@ enum DataImport {
             if !here.hasCount, m.itemCount != 0 { here.hasCount = true; change.setCount = true }
             if !here.hasMethod, !m.method.isEmpty { here.hasMethod = true; change.setMethod = true }
             change.keepPins = m.photo != nil && here.photo == m.photo
-            var unmatched = here.foods
+            // Foods here, grouped by food and portion, so matching stays linear for a long file (#150).
+            var unmatched: [FoodKey: [Int]] = [:]
+            for (k, print) in here.foods.enumerated() { unmatched[FoodKey(print), default: []].append(k) }
             for (j, f) in m.foods.enumerated() {
                 let print = Snapshot.FoodPrint(foodID: changes.idMap[f.foodID] ?? f.foodID, label: f.label,
-                                               quantity: f.quantity, addedAt: f.addedAt)
-                if let k = unmatched.firstIndex(where: { samePrint($0, print) }) {
-                    unmatched.remove(at: k)
+                                               quantity: f.quantity, addedAt: f.addedAt,
+                                               hasPin: f.tag != nil && change.keepPins)
+                let key = FoodKey(print)
+                if let bucket = unmatched[key], let n = bucket.firstIndex(where: { samePrint(here.foods[$0], print) }) {
+                    let k = bucket[n]
+                    unmatched[key]?.remove(at: n)
+                    // Already here. If the photo it was pinned on is the one this meal keeps, bring its pin back too.
+                    if change.keepPins, f.tag != nil, !here.foods[k].hasPin {
+                        here.foods[k].hasPin = true
+                        change.pinFills.append(j)
+                    }
                     continue
                 }
                 change.foods.append(j)
@@ -523,7 +609,9 @@ enum DataImport {
                 if f.tag != nil && !change.keepPins { changes.result.pinsLeftOff += 1 }
             }
             s.meals[slot] = here
+            changes.result.pinsAdded += change.pinFills.count
             let fills = change.setPhoto || change.setLeftover || change.setNote || change.setCount || change.setMethod
+                || !change.pinFills.isEmpty
             if change.isNew {
                 changes.result.mealsAdded += 1
             } else if change.foods.isEmpty && !fills {
@@ -534,12 +622,12 @@ enum DataImport {
             changes.meals.append(change)
         }
 
-        var unmatchedWater = s.water
+        var unmatchedWater: [Int: [PlannedWater]] = Dictionary(grouping: s.water, by: \.dayKey)
         for (i, w) in plan.water.enumerated() {
-            if let k = unmatchedWater.firstIndex(where: {
-                $0.dayKey == w.dayKey && abs($0.at.timeIntervalSince(w.at)) < 1 && abs($0.milliliters - w.milliliters) < 0.5
+            if let k = unmatchedWater[w.dayKey]?.firstIndex(where: {
+                abs($0.at.timeIntervalSince(w.at)) < 1 && abs($0.milliliters - w.milliliters) < 0.5
             }) {
-                unmatchedWater.remove(at: k)
+                unmatchedWater[w.dayKey]?.remove(at: k)
                 changes.result.skipped += 1
                 continue
             }
@@ -625,6 +713,19 @@ enum DataImport {
             if change.setNote { entry.note = m.note }
             if change.setCount { entry.itemCount = m.itemCount }
             if change.setMethod { entry.method = m.method }
+            // Foods already here get back the pin they had on this photo (#142).
+            for j in change.pinFills {
+                let f = m.foods[j]
+                guard let tag = f.tag else { continue }
+                let id = changes.idMap[f.foodID] ?? f.foodID
+                if let food = entry.foods.first(where: {
+                    $0.tag == nil && $0.foodID == id && $0.portionLabel == f.label && abs($0.quantity - f.quantity) < 0.001
+                        && abs($0.addedAt.timeIntervalSince(f.addedAt)) < 1
+                }) {
+                    food.tagX = Double(tag.x)
+                    food.tagY = Double(tag.y)
+                }
+            }
             for j in change.foods {
                 let f = m.foods[j]
                 let portion = f.label == Portion.gramsLabel ? Portion.gram : Portion(label: f.label, grams: f.gramsPerUnit)

@@ -44,7 +44,7 @@ final class RestoreTests: XCTestCase {
 
     private func seed(_ context: ModelContext) {
         MealLog.log([DraftFood(food: banana, portion: banana.portions[0], quantity: 2)], meal: .breakfast, day: daysAgo(1),
-                    photo: Data([9, 9]), note: "Sunny", method: "search", context: context)
+                    photo: TestPhoto.red, note: "Sunny", method: "search", context: context)
         MealLog.log([DraftFood(food: rice, portion: .gram, quantity: 150)], meal: .dinner, day: daysAgo(0),
                     photo: nil, method: "search", context: context)
         MealLog.skip(.lunch, day: daysAgo(2), context: context)
@@ -81,7 +81,7 @@ final class RestoreTests: XCTestCase {
         XCTAssertEqual(store.profile.age, 41)
         let entries = try target.fetch(FetchDescriptor<MealEntry>())
         let breakfast = try XCTUnwrap(entries.first { $0.meal == .breakfast })
-        XCTAssertEqual(breakfast.photo, Data([9, 9]))
+        XCTAssertEqual(breakfast.photo, TestPhoto.red)
         XCTAssertEqual(breakfast.note, "Sunny")
         XCTAssertEqual(breakfast.foods.first?.quantity, 2)
         XCTAssertEqual(breakfast.foods.first?.per100g, banana.per100g)

@@ -10,6 +10,9 @@ final class ProfileStore {
     /// Older versions kept an unsalted SHA-256 here; it is replaced by the Keychain verifier on the next unlock.
     private static let legacyLockKey = "nouri.settingsLock.sha256"
     private static let tutorialKey = "nouri.tutorialSeen"
+    /// Wrong guesses and the wait, kept across launches so quitting Nouri doesn't reset them (#144).
+    private static let attemptsKey = "nouri.settingsLock.failedAttempts"
+    private static let retryKey = "nouri.settingsLock.retryAfter"
     private let defaults: UserDefaults
 
     var profile: Profile {
@@ -25,8 +28,12 @@ final class ProfileStore {
     private(set) var hasPassword = false
     var isUnlocked = false
     /// Wrong attempts in a row, and when the next attempt is allowed.
-    private(set) var failedAttempts = 0
-    private(set) var retryAfter: Date?
+    private(set) var failedAttempts = 0 {
+        didSet { defaults.set(failedAttempts, forKey: Self.attemptsKey) }
+    }
+    private(set) var retryAfter: Date? {
+        didSet { defaults.set(retryAfter, forKey: Self.retryKey) }
+    }
 
     var isLocked: Bool { hasPassword && !isUnlocked }
 
@@ -41,6 +48,20 @@ final class ProfileStore {
         }
         hasSeenTutorial = defaults.bool(forKey: Self.tutorialKey)
         hasPassword = vault.hasPassword || defaults.string(forKey: Self.legacyLockKey) != nil
+        failedAttempts = defaults.integer(forKey: Self.attemptsKey)
+        retryAfter = defaults.object(forKey: Self.retryKey) as? Date
+    }
+
+    /// Reads the Keychain again, for when it couldn't be read at launch (#145). Called when the app becomes active.
+    /// It never unlocks: a password found later locks the settings; one confirmed absent lifts a lock that only
+    /// an unreadable Keychain had set.
+    func refreshPasswordState() {
+        let legacy = defaults.string(forKey: Self.legacyLockKey) != nil
+        switch vault.presence {
+        case .present: hasPassword = true
+        case .absent: hasPassword = legacy
+        case .unavailable: hasPassword = true
+        }
     }
 
     var targets: PlateTargets { MyPlateCalculator.targets(for: profile) }
@@ -79,6 +100,8 @@ final class ProfileStore {
 
     /// After 5 wrong tries, each further try waits longer: 30 s, 1 min, 2 min … up to 15 min.
     func attemptUnlock(_ password: String, now: Date = .now) -> UnlockResult {
+        // A clock set back can't stretch the wait past its longest step.
+        if let until = retryAfter, until > now.addingTimeInterval(900) { retryAfter = now.addingTimeInterval(900) }
         if let until = retryAfter, until > now { return .waitUntil(until) }
         var ok = vault.verify(password)
         if !ok, let legacy = defaults.string(forKey: Self.legacyLockKey), Self.legacyHash(password) == legacy {

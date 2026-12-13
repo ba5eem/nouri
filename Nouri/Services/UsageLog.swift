@@ -72,10 +72,15 @@ final class UsageLog {
         record(.search, picked ? "picked" : "typed")
     }
 
-    func mealLogged(_ meal: Meal, method: String) { record(.mealLogged, "\(method)|\(meal.rawValue)") }
+    /// "method|meal|dayKey". The day lets an undo find its own save, not the same meal on another day (#141).
+    func mealLogged(_ meal: Meal, method: String, day: Date) {
+        record(.mealLogged, "\(method)|\(meal.rawValue)|\(CivilDay.key(for: day))")
+    }
 
-    /// Undoes the latest `mealLogged` for `meal`: a food save, or with `skipped` a "didn't eat".
-    func mealUndone(_ meal: Meal, skipped: Bool = false) { record(.mealUndone, "\(skipped ? "skipped" : "")|\(meal.rawValue)") }
+    /// Undoes the latest `mealLogged` for that meal on that day: a food save, or with `skipped` a "didn't eat".
+    func mealUndone(_ meal: Meal, dayKey: Int, skipped: Bool = false) {
+        record(.mealUndone, "\(skipped ? "skipped" : "")|\(meal.rawValue)|\(dayKey)")
+    }
 
     func startSession() {
         guard sessionStart == nil else { return }

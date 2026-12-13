@@ -200,24 +200,24 @@ final class AuditFixTests: XCTestCase {
         var tagged = DraftFood(food: apple, portion: apple.portions[0])
         tagged.tag = CGPoint(x: 0.2, y: 0.3)
         let source = try NouriStore.makeContainer(inMemory: true)
-        MealLog.log([tagged], meal: .lunch, day: .now, photo: Data([2, 2]), method: "photoTag", context: source.mainContext)
+        MealLog.log([tagged], meal: .lunch, day: .now, photo: TestPhoto.red, method: "photoTag", context: source.mainContext)
         let plan = try DataImport.parse(try DataExport.makeData(entries: try source.mainContext.fetch(FetchDescriptor<MealEntry>()),
                                                                 profile: Profile()))
         // This phone already has a different photo for that lunch.
-        MealLog.log([], meal: .lunch, day: .now, photo: Data([1, 1]), method: "photoOnly", context: context)
+        MealLog.log([], meal: .lunch, day: .now, photo: TestPhoto.blue, method: "photoOnly", context: context)
         let preview = DataImport.preview(plan, replace: false, context: context)
         XCTAssertEqual(preview.pinsLeftOff, 1)
         let result = try XCTUnwrap(DataImport.apply(plan, replace: false, restoreProfile: false, context: context))
         XCTAssertEqual(result.pinsLeftOff, 1)
         let lunch = try XCTUnwrap(entries().first)
-        XCTAssertEqual(lunch.photo, Data([1, 1]))
+        XCTAssertEqual(lunch.photo, TestPhoto.blue)
         XCTAssertNil(lunch.foods.first?.tag)
 
         // Restored onto an empty slot, the photo comes along and so do its pins.
         let fresh = try NouriStore.makeContainer(inMemory: true)
         _ = try XCTUnwrap(DataImport.apply(plan, replace: false, restoreProfile: false, context: fresh.mainContext))
         let restored = try XCTUnwrap(try fresh.mainContext.fetch(FetchDescriptor<MealEntry>()).first)
-        XCTAssertEqual(restored.photo, Data([2, 2]))
+        XCTAssertEqual(restored.photo, TestPhoto.red)
         XCTAssertEqual(restored.foods.first?.tag, CGPoint(x: 0.2, y: 0.3))
     }
 

@@ -17,6 +17,7 @@ enum MealLog {
         let entry: MealEntry
         /// Kept apart from `entry`, which may be gone by the time Undo runs.
         let meal: Meal
+        let dayKey: Int
         let createdEntry: Bool
         let photo: Data?
         let note: String
@@ -52,6 +53,7 @@ enum MealLog {
         init(entry: MealEntry, created: Bool, foods: [LoggedFood] = []) {
             self.entry = entry
             self.meal = entry.meal
+            self.dayKey = entry.dayKey
             self.createdEntry = created
             self.photo = entry.photo
             self.note = entry.note
@@ -116,23 +118,26 @@ enum MealLog {
         }
         entry.loggedAt = now
         guard save(context) else { return nil }
-        UsageLog.shared.mealLogged(meal, method: method)
+        UsageLog.shared.mealLogged(meal, method: method, day: day)
         return Logged(foods: inserted, undo: before.with(foods: inserted, written: entry))
     }
 
     /// "Photo only": a picture with a description and item count, no foods tagged.
+    /// On a meal that already has something, nothing saved is lost (#139): the note is added to, the foods stay,
+    /// and the count and logging method are kept. Only the picture is new, so pins on the old one are cleared.
     @discardableResult
     static func logPhotoOnly(photo: Data, note: String, itemCount: Int, meal: Meal, day: Date, context: ModelContext) -> Bool {
         let entry = MealLog.entry(for: meal, on: day, context: context)
         entry.skipped = false
         if entry.photo != photo { clearTags(of: entry) }
         entry.photo = photo
-        entry.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        entry.itemCount = itemCount
-        entry.method = "photoOnly"
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { entry.note = entry.note.isEmpty ? trimmed : entry.note + "\n" + trimmed }
+        if entry.foods.isEmpty || entry.itemCount == 0 { entry.itemCount = itemCount }
+        if entry.method.isEmpty { entry.method = "photoOnly" }
         entry.loggedAt = .now
         guard save(context) else { return false }
-        UsageLog.shared.mealLogged(meal, method: "photoOnly")
+        UsageLog.shared.mealLogged(meal, method: "photoOnly", day: day)
         return true
     }
 
@@ -146,20 +151,32 @@ enum MealLog {
         entry.skipped = true
         entry.loggedAt = .now
         guard save(context) else { return false }
-        UsageLog.shared.mealLogged(meal, method: "skipped")
+        UsageLog.shared.mealLogged(meal, method: "skipped", day: day)
         return true
     }
 
     @discardableResult
     static func unskip(_ entry: MealEntry, context: ModelContext) -> Bool {
-        let meal = entry.meal
+        let meal = entry.meal, dayKey = entry.dayKey
         if entry.foods.isEmpty && entry.photo == nil && entry.note.isEmpty && entry.leftoverPhoto == nil {
             context.delete(entry)
         } else {
             entry.skipped = false
         }
         guard save(context) else { return false }
-        UsageLog.shared.mealUndone(meal, skipped: true)
+        UsageLog.shared.mealUndone(meal, dayKey: dayKey, skipped: true)
+        return true
+    }
+
+    /// "I did eat" from the Diary: the meal stays (so food can be added to it) and is no longer skipped.
+    /// Goes through here, like Undo, so the usage log takes the "didn't eat" back (#141).
+    @discardableResult
+    static func markEaten(_ entry: MealEntry, context: ModelContext) -> Bool {
+        guard entry.skipped else { return true }
+        let meal = entry.meal, dayKey = entry.dayKey
+        entry.skipped = false
+        guard save(context) else { return false }
+        UsageLog.shared.mealUndone(meal, dayKey: dayKey, skipped: true)
         return true
     }
 
@@ -180,7 +197,7 @@ enum MealLog {
         if entry.method.isEmpty { entry.method = method }
         entry.loggedAt = now
         guard save(context) else { return nil }
-        UsageLog.shared.mealLogged(meal, method: method)
+        UsageLog.shared.mealLogged(meal, method: method, day: day)
         return Logged(foods: inserted, undo: before.with(foods: inserted, written: entry))
     }
 
@@ -217,7 +234,7 @@ enum MealLog {
             }
         }
         guard save(context) else { return false }
-        UsageLog.shared.mealUndone(record.meal)
+        UsageLog.shared.mealUndone(record.meal, dayKey: record.dayKey)
         return true
     }
 

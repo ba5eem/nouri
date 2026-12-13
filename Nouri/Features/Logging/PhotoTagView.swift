@@ -8,6 +8,9 @@ struct PhotoTagView: View {
     let meal: Meal
     @Binding var drafts: [DraftFood]
     var onPhotoOnly: (String, Int) -> Void
+    /// The note "Photo only" starts with, and what saving it does to a meal that already has things (#139).
+    var photoOnlyNote = ""
+    var photoOnlyNotice: String? = nil
     var onRetake: () -> Void
 
     @State private var pendingPoint: CGPoint?
@@ -49,7 +52,7 @@ struct PhotoTagView: View {
                 .presentationDetents([.large])
             }
             .sheet(isPresented: $showPhotoOnly) {
-                PhotoOnlyForm(image: image, meal: meal) { note, count in
+                PhotoOnlyForm(image: image, meal: meal, initialNote: photoOnlyNote, notice: photoOnlyNotice) { note, count in
                     showPhotoOnly = false
                     dismiss()
                     onPhotoOnly(note, count)
@@ -291,6 +294,8 @@ struct PhotoOnlyForm: View {
     @Environment(\.dismiss) private var dismiss
     let image: UIImage
     let meal: Meal
+    var initialNote = ""
+    var notice: String? = nil
     var onSave: (String, Int) -> Void
 
     @State private var note = ""
@@ -315,7 +320,7 @@ struct PhotoOnlyForm: View {
                         LabeledContent("Food items in photo", value: "\(count)")
                     }
                 } footer: {
-                    Text("Saved without nutrition. You can tag the foods later from the Diary.")
+                    Text(notice.map { "Saved without nutrition. \($0)" } ?? "Saved without nutrition. You can tag the foods later from the Diary.")
                 }
             }
             .scrollContentBackground(.hidden)
@@ -327,6 +332,7 @@ struct PhotoOnlyForm: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { onSave(note, count) }.bold() }
             }
             .keyboardDoneButton()
+            .onAppear { if note.isEmpty { note = initialNote } }
         }
     }
 }
