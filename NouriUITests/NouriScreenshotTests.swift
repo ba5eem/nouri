@@ -61,7 +61,9 @@ final class NouriScreenshotTests: XCTestCase {
         launch("todaymenu", seed: true)
         let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for'")).firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 10), "No ⋯ menu on the Add button")
-        more.tap()
+        // The button sits in the fixed bar, outside any scroll view, so XCUITest can't "scroll it to visible":
+        // tap its centre instead.
+        more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         sleep(1)
         snap("more-menu")
         let didntEat = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Didn’t eat' OR label BEGINSWITH 'Undo “didn’t eat”'")).firstMatch
@@ -73,7 +75,7 @@ final class NouriScreenshotTests: XCTestCase {
         let target = addLabel == "Add Lunch" ? "Dinner" : "Lunch"
         let glyph = app.buttons.matching(NSPredicate(format: "label == %@", target)).firstMatch
         XCTAssertTrue(glyph.waitForExistence(timeout: 5), "\(target) glyph missing")
-        glyph.tap()
+        glyph.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         snap("meal-named")
     }
 
