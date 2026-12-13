@@ -133,7 +133,9 @@ final class SecurityFixTests: XCTestCase {
         tagged.tag = CGPoint(x: 0.6, y: 0.4)
         MealLog.log([tagged], meal: .dinner, day: .now, photo: TestPhoto.red, method: "photoTag", context: source.mainContext)
         let withPin = try plan(source.mainContext)
-        entries(source.mainContext).first?.foods.first?.tag = nil
+        let food = try XCTUnwrap(entries(source.mainContext).first?.foods.first)
+        food.tagX = -1
+        food.tagY = -1
         try source.mainContext.save()
         let withoutPin = try plan(source.mainContext)
 
