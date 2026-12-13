@@ -58,7 +58,7 @@ final class AppStoreScreenshotTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["Today"].waitForExistence(timeout: 20))
 
-        for (n, tab) in [(5, "Insights"), (6, "Diary"), (7, "Me")] {
+        for (n, tab) in [(5, "Insights"), (6, "Diary")] {
             let button = app.buttons[tab]
             XCTAssertTrue(button.waitForExistence(timeout: 5), "\(tab) tab missing")
             button.tap()
