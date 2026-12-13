@@ -34,38 +34,40 @@ struct TodayView: View {
             // The controls sit below the scroll area, not over it, so the usual chips and the hint
             // under Add can never overlap (#126). The content fades out just above the controls.
             VStack(spacing: 0) {
-                ScrollView {
-                    VStack(spacing: Spacing.l) {
-                        header
-                        if !profileStore.targets.isPersonal {
-                            ProfileBanner(action: onOpenProfile)
-                                .padding(.horizontal, Spacing.screen)
+                GeometryReader { geo in
+                    ScrollView {
+                        VStack(spacing: Spacing.l) {
+                            header
+                            if !profileStore.targets.isPersonal {
+                                ProfileBanner(action: onOpenProfile, compact: true)
+                                    .padding(.horizontal, Spacing.screen)
+                            }
+                            TodayPlate(foods: todaysFoods, day: today, status: slotStatus, current: currentMeal,
+                                       pipMood: profileStore.profile.pipEnabled ? pipMood : nil,
+                                       pipCheer: pipCheer,
+                                       onSelect: select)
+                                .frame(maxWidth: plateSide(geo.size.height))
+                                .padding(.horizontal, Spacing.l)
+                            if controlsInline { askPipButton }
+                            limitNote
+                            if !profileStore.profile.simpleToday { usualChips }
+                            if controlsInline { bottomControls }
+                            Spacer(minLength: Spacing.l)
                         }
-                        TodayPlate(foods: todaysFoods, day: today, status: slotStatus, current: currentMeal,
-                                   pipMood: profileStore.profile.pipEnabled ? pipMood : nil,
-                                   pipCheer: pipCheer,
-                                   onSelect: select)
-                            .frame(maxWidth: 360)
-                            .padding(.horizontal, Spacing.l)
-                        askPipButton
-                        limitNote
-                        if !profileStore.profile.simpleToday { usualChips }
-                        if controlsInline { bottomControls }
-                        Spacer(minLength: Spacing.l)
+                        .padding(.top, Spacing.m)
                     }
-                    .padding(.top, Spacing.m)
-                }
-                .scrollIndicators(.hidden)
-                .mask {
-                    VStack(spacing: 0) {
-                        Color.black
-                        if !controlsInline {
-                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                                .frame(height: Spacing.l)
+                    .scrollIndicators(.hidden)
+                    .mask {
+                        VStack(spacing: 0) {
+                            Color.black
+                            if !controlsInline {
+                                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                                    .frame(height: Spacing.l)
+                            }
                         }
                     }
+                    .statusBarBackdrop()
                 }
-                .statusBarBackdrop()
 
                 if !controlsInline {
                     bottomControls
@@ -81,6 +83,12 @@ struct TodayView: View {
     }
 
     // MARK: State
+
+    /// The whole plate, Pip included, fits above the Add bar on first look (#133).
+    /// At accessibility sizes everything scrolls, so the plate keeps its full size.
+    private func plateSide(_ height: CGFloat) -> CGFloat {
+        controlsInline ? 360 : min(360, max(240, height * 0.58))
+    }
 
     private var slotStatus: [Meal: TodayPlate.SlotStatus] {
         var result: [Meal: TodayPlate.SlotStatus] = [:]
@@ -133,16 +141,37 @@ struct TodayView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: Spacing.m) {
+        HStack(alignment: .center, spacing: Spacing.s) {
             greetingText
+            if !controlsInline { askPipHeaderButton }
             if profileStore.profile.showWater { WaterButton() }
         }
         .padding(.horizontal, Spacing.screen)
     }
 
+    /// Ask Pip beside Water, drawn the same way: a 56-point mark with a caption (#133, #137).
+    @ViewBuilder private var askPipHeaderButton: some View {
+        if let askPip {
+            Button { askPip.open() } label: {
+                VStack(spacing: 4) {
+                    Image(systemName: "bubble.left.and.text.bubble.right.fill")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(currentMeal.ink.opacity(0.85))
+                        .frame(width: 56, height: 56)
+                    Text("Ask Pip").font(Typo.caption).foregroundStyle(Palette.ink2)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressDownStyle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Ask Pip about today")
+            .accessibilityAddTraits(.isButton)
+        }
+    }
+
     private var greetingText: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("\(now.formatted(.dateTime.weekday(.wide))), \(now.formatted(date: .omitted, time: .shortened))")
+            Text(now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
                 .font(Typo.callout)
                 .foregroundStyle(Palette.ink2)
             Text(greeting)
@@ -169,7 +198,9 @@ struct TodayView: View {
         ].compactMap { $0 }
         if !reached.isEmpty {
             HStack(alignment: .top, spacing: Spacing.m) {
-                Image(systemName: "info.circle.fill").foregroundStyle(Color(hex: 0xC66A00))
+                SoftShape(kind: .sunny, seed: 4).fill(Palette.butter)
+                    .frame(width: 24, height: 24)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Today’s \(reached.joined(separator: " and ")) limit is reached")
                         .font(Typo.headline).foregroundStyle(Palette.ink)
@@ -178,7 +209,8 @@ struct TodayView: View {
                 Spacer(minLength: 0)
             }
             .padding(Spacing.m)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(hex: 0xFFF1E0)))
+            // On the surface color, so it reads in dark mode and doesn't look like an alarm on Today (#138).
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.surface))
             .padding(.horizontal, Spacing.screen)
             .accessibilityElement(children: .combine)
         }
@@ -242,15 +274,19 @@ struct TodayView: View {
     }
 
     private var bottomControls: some View {
+        // The plate ring picks the meal; the chip that repeated it is gone, and its extras sit in ⋯ (#133).
         VStack(alignment: .leading, spacing: Spacing.m) {
-            mealMenu
             AddMealButton(meal: currentMeal,
                           onAdd: { UsageLog.shared.tap("add-meal"); onAdd(currentMeal) },
-                          onCamera: { UsageLog.shared.tap("add-photo"); onCamera(currentMeal) })
+                          onCamera: { UsageLog.shared.tap("add-photo"); onCamera(currentMeal) }) {
+                mealMenuItems
+            }
             if loggedEntries.isEmpty && !profileStore.profile.simpleToday {
+                // Full ink: the hills behind it are too bright for the secondary gray in dark mode (#136).
                 Text("Snap it, search it, or just describe it.")
                     .font(Typo.callout.weight(.semibold))
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Palette.ink)
+                    .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
             }
         }
@@ -259,51 +295,37 @@ struct TodayView: View {
         .padding(.bottom, Spacing.m)
     }
 
-    private var mealMenu: some View {
-        Menu {
-            Picker("Meal", selection: $currentMeal) {
-                ForEach(Meal.allCases) { meal in
-                    Text(meal.name).tag(meal)
-                }
+    @ViewBuilder private var mealMenuItems: some View {
+        Picker("Meal", selection: $currentMeal) {
+            ForEach(Meal.allCases) { meal in
+                Text(meal.name).tag(meal)
             }
-            let recents = MealLog.recentMeals(in: entries, limit: 6)
-            if !recents.isEmpty {
-                Menu {
-                    ForEach(recents) { recent in
-                        Button {
-                            if let logged = MealLog.repeatMeal(recent, as: currentMeal, day: today, method: "recent", context: context) {
-                                onRepeated(logged, currentMeal)
-                            }
-                        } label: {
-                            Text("\(recent.summary) · \(recent.meal.shortName)")
-                        }
-                    }
-                } label: { Label("Log a recent meal", systemImage: "arrow.counterclockwise") }
-            }
-            Divider()
-            if let entry = currentEntry, entry.skipped {
-                Button {
-                    MealLog.unskip(entry, context: context)
-                } label: { Label("Undo “didn’t eat”", systemImage: "arrow.uturn.backward") }
-            } else if currentEntry?.canSkip ?? true {
-                Button {
-                    Haptics.tick()
-                    MealLog.skip(currentMeal, day: today, context: context)
-                } label: { Label("Didn’t eat \(currentMeal.name.lowercased())", systemImage: "moon.zzz") }
-            }
-        } label: {
-            HStack(spacing: 8) {
-                Text(currentMeal.name)
-                Image(systemName: "chevron.down").font(.footnote.weight(.bold))
-            }
-            .font(Typo.headline)
-            .foregroundStyle(currentMeal.ink)
-            .padding(.horizontal, 20)
-            .frame(minHeight: 48)
-            .background(Capsule().fill(currentMeal.color.opacity(0.75)))
         }
-        .accessibilityLabel("Meal: \(currentMeal.name)")
-        .accessibilityHint("Choose a meal, or mark it as not eaten")
+        let recents = MealLog.recentMeals(in: entries, limit: 6)
+        if !recents.isEmpty {
+            Menu {
+                ForEach(recents) { recent in
+                    Button {
+                        if let logged = MealLog.repeatMeal(recent, as: currentMeal, day: today, method: "recent", context: context) {
+                            onRepeated(logged, currentMeal)
+                        }
+                    } label: {
+                        Text("\(recent.summary) · \(recent.meal.shortName)")
+                    }
+                }
+            } label: { Label("Log a recent meal", systemImage: "arrow.counterclockwise") }
+        }
+        Divider()
+        if let entry = currentEntry, entry.skipped {
+            Button {
+                MealLog.unskip(entry, context: context)
+            } label: { Label("Undo “didn’t eat”", systemImage: "arrow.uturn.backward") }
+        } else if currentEntry?.canSkip ?? true {
+            Button {
+                Haptics.tick()
+                MealLog.skip(currentMeal, day: today, context: context)
+            } label: { Label("Didn’t eat \(currentMeal.name.lowercased())", systemImage: "moon.zzz") }
+        }
     }
 }
 

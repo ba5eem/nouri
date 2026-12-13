@@ -6,7 +6,11 @@ enum PipMood {
     static func today(_ entries: [MealEntry], now: Date = .now) -> PipView.Mood {
         let today = Calendar.current.startOfDay(for: now)
         let foods = entries.filter { $0.day == today }.flatMap(\.foods)
-        if foods.isEmpty { return .asleep }
+        // Before the first meal Pip waits, awake; Pip only sleeps at night (#137).
+        if foods.isEmpty {
+            let hour = Calendar.current.component(.hour, from: now)
+            return (5..<22).contains(hour) ? .calm : .asleep
+        }
         let groups = Set(foods.flatMap { $0.nutrients.plateAmounts().map(\.0) })
         return groups.count >= 4 ? .delighted : .content
     }

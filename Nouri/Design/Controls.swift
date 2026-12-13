@@ -63,41 +63,64 @@ struct Card<Content: View>: View {
 }
 
 /// The main logging button: "Add {meal}" plus a camera zone.
-struct AddMealButton: View {
+struct AddMealButton<More: View>: View {
     let meal: Meal
     var onAdd: () -> Void
     var onCamera: () -> Void
+    /// The meal's extras (other meals, a recent meal, "didn't eat"), in a ⋯ menu at the end (#133).
+    @ViewBuilder var more: () -> More
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 0) {
             Button(action: onAdd) {
                 HStack(spacing: 10) {
                     MealGlyph(meal: meal, size: 24)
+                    // Wraps at accessibility sizes instead of cutting the meal's name off (#136).
                     Text("Add \(meal.name.lowercased())")
                         .font(Typo.headline)
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                         .minimumScaleFactor(0.8)
+                        .fixedSize(horizontal: false, vertical: typeSize.isAccessibilitySize)
                     Spacer(minLength: 0)
                 }
                 .padding(.leading, 22)
+                .padding(.vertical, typeSize.isAccessibilitySize ? 12 : 0)
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
             }
             .accessibilityLabel("Add \(meal.name)")
 
-            Rectangle().fill(Color.white.opacity(0.18)).frame(width: 1, height: 30)
+            divider
 
             Button(action: onCamera) {
                 Image(systemName: "camera.fill")
                     .font(.system(size: 20, weight: .semibold))
-                    .frame(width: 72)
+                    .frame(width: 60)
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("Add \(meal.name) with a photo")
+
+            divider
+
+            Menu {
+                more()
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 52)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("More for \(meal.name)")
+            .accessibilityHint("Pick another meal, log a recent meal, or mark it as not eaten")
+            .padding(.trailing, 6)
         }
         .foregroundStyle(.white)
-        .frame(height: 64)
+        .frame(minHeight: 64)
+        .fixedSize(horizontal: false, vertical: true)
         .background(
             ZStack {
                 Capsule().fill(Palette.slabBlack).offset(y: 5)
@@ -105,6 +128,10 @@ struct AddMealButton: View {
             }
         )
         .buttonStyle(PressDownStyle())
+    }
+
+    private var divider: some View {
+        Rectangle().fill(Color.white.opacity(0.18)).frame(width: 1, height: 30)
     }
 }
 

@@ -56,6 +56,27 @@ final class NouriScreenshotTests: XCTestCase {
         snap("after-undo")
     }
 
+    /// Today's ⋯ menu on the Add button, and the name a glyph shows when it's picked (#133, #135).
+    func testTodayMenuAndMealName() throws {
+        launch("todaymenu", seed: true)
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for'")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 10), "No ⋯ menu on the Add button")
+        more.tap()
+        sleep(1)
+        snap("more-menu")
+        let didntEat = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Didn’t eat' OR label BEGINSWITH 'Undo “didn’t eat”'")).firstMatch
+        XCTAssertTrue(didntEat.waitForExistence(timeout: 5), "Didn't eat isn't in the ⋯ menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+        sleep(1)
+        // Pick a meal other than the current one, so the tap selects it instead of opening it.
+        let addLabel = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add '")).firstMatch.label
+        let target = addLabel == "Add Lunch" ? "Dinner" : "Lunch"
+        let glyph = app.buttons.matching(NSPredicate(format: "label == %@", target)).firstMatch
+        XCTAssertTrue(glyph.waitForExistence(timeout: 5), "\(target) glyph missing")
+        glyph.tap()
+        snap("meal-named")
+    }
+
     /// Ask Pip about a day that has a meal in it.
     func testAskPip() throws {
         launch("askpip", seed: true)

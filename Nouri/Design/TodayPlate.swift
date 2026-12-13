@@ -15,6 +15,10 @@ struct TodayPlate: View {
 
     private var hasFood: Bool { !foods.isEmpty }
 
+    /// The meal just picked, named beside its glyph for a moment (#135).
+    @State private var named: Meal?
+    @State private var nameTask: Task<Void, Never>?
+
     var body: some View {
         GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
@@ -39,6 +43,9 @@ struct TodayPlate: View {
                             .foregroundStyle(Palette.ink2)
                     }
                     .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.6)
+                    // Very large text would overflow the circle; the same words are read in full by VoiceOver (#136).
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .frame(width: r * 1.0)
                     .transition(.opacity)
                 }
@@ -48,6 +55,10 @@ struct TodayPlate: View {
                     let distance = hasFood ? r * 0.92 : r * 0.6
                     glyph(meal, r: r)
                         .position(x: r + cos(angle.radians) * distance, y: r + sin(angle.radians) * distance)
+                }
+
+                if let named {
+                    nameTag(named, r: r)
                 }
 
                 if let pipMood {
@@ -61,6 +72,40 @@ struct TodayPlate: View {
             .animation(Motion.snappy, value: current)
         }
         .aspectRatio(1, contentMode: .fit)
+        .onChange(of: current) { _, meal in showName(meal) }
+        .onDisappear { nameTask?.cancel(); named = nil }
+    }
+
+    private func showName(_ meal: Meal) {
+        nameTask?.cancel()
+        withAnimation(Motion.effect) { named = meal }
+        nameTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.8))
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.gentle) { named = nil }
+        }
+    }
+
+    /// A small label on the meal's own color. Outside the glyph on an empty plate (clear of "Today's plate"),
+    /// inside it once the glyphs have moved out to the rim.
+    private func nameTag(_ meal: Meal, r: CGFloat) -> some View {
+        let index = Double(Meal.allCases.firstIndex(of: meal) ?? 0)
+        let angle = Angle.degrees(-90 + index * 60)
+        let glyphDistance = hasFood ? r * 0.92 : r * 0.6
+        let ring = (hasFood ? r * 0.12 : r * 0.2) * 1.05
+        let distance = hasFood ? glyphDistance - ring - 16 : glyphDistance + ring + 14
+        return Text(meal.name)
+            .font(Typo.caption.weight(.bold))
+            .foregroundStyle(meal.ink)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(meal.color))
+            .position(x: r + cos(angle.radians) * distance, y: r + sin(angle.radians) * distance)
+            .transition(.opacity.combined(with: .scale(scale: 0.85)))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder

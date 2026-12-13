@@ -172,25 +172,45 @@ extension Double {
 /// Gentle prompt shown while the profile is incomplete (default targets are in use).
 struct ProfileBanner: View {
     var action: () -> Void
+    /// One line, for Today, so it doesn't push the plate down (#134). The explanation stays for VoiceOver.
+    var compact = false
+
+    private let detail = "For daily amounts that fit you. Until then, general amounts are used."
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: Spacing.m) {
-                SoftShape(kind: .blossom, seed: 5).fill(Palette.blush).frame(width: 30, height: 30)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Finish your profile").font(Typo.headline).foregroundStyle(Palette.ink)
-                    Text("For daily amounts that fit you. Until then, general amounts are used.")
-                        .font(Typo.caption).foregroundStyle(Palette.ink2)
-                        .multilineTextAlignment(.leading)
+            if compact {
+                HStack(spacing: Spacing.s) {
+                    SoftShape(kind: .blossom, seed: 5).fill(Palette.blush).frame(width: 20, height: 20)
+                    Text("Finish your profile").font(Typo.callout.weight(.semibold)).foregroundStyle(Palette.ink)
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Palette.ink2)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.ink2)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .background(Capsule().fill(Palette.surface))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: Spacing.m) {
+                    SoftShape(kind: .blossom, seed: 5).fill(Palette.blush).frame(width: 30, height: 30)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Finish your profile").font(Typo.headline).foregroundStyle(Palette.ink)
+                        Text(detail)
+                            .font(Typo.caption).foregroundStyle(Palette.ink2)
+                            .multilineTextAlignment(.leading)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.ink2)
+                }
+                .padding(Spacing.m)
+                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.surface))
             }
-            .padding(Spacing.m)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Palette.surface))
         }
         .buttonStyle(PressDownStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Finish your profile")
+        .accessibilityValue(detail)
         .accessibilityHint("Opens your profile")
+        .accessibilityAddTraits(.isButton)
     }
 }
 

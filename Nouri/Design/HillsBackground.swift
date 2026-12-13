@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Slow rolling hills behind Today, tinted by the current meal. Loops of 11.4, 12 and 12.3 s never line up.
+/// Slow rolling hills behind Today, tinted by the current meal. Kept dim in dark mode so the text over them reads (#136). Loops of 11.4, 12 and 12.3 s never line up.
 struct HillsBackground: View {
     var tint: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -25,7 +25,7 @@ struct HillsBackground: View {
                     }
                     path.addLine(to: CGPoint(x: size.width, y: size.height))
                     path.closeSubpath()
-                    ctx.fill(path, with: .color(tint.opacity(layer.opacity * (scheme == .dark ? 0.35 : 0.55))))
+                    ctx.fill(path, with: .color(tint.opacity(layer.opacity * (scheme == .dark ? 0.25 : 0.55))))
                 }
             }
         }
