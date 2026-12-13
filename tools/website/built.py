@@ -22,6 +22,7 @@ timeline = [
     ('Dec 7–11', 'review', 'Fourteen rounds of review', 'Every build tested on a real iPhone. Each piece of feedback became a labelled GitHub issue, then a fix with tests, then a closing note on what changed.'),
     ('Dec 11', 'test', 'Screenshot tests in CI', 'XCUITest journeys that log a meal, ask Pip and tour every tab in light, dark and large text. Every push builds the app on macOS, runs the suite and saves the screenshots for review.'),
     ('Dec 11', 'ship', 'This website', 'A mockup approved first, then plain HTML and CSS with no JavaScript, deployed to Azure Static Web Apps by GitHub Actions.'),
+    ('Dec 13', 'audit', 'A security audit', 'Before launch, the app’s code was read for security defects, unit by unit, and every finding was checked twice. All nine were low severity, and each became an issue, a fix and a test.'),
 ]
 tl = '<ol class="log">' + ''.join(
     f'<li><time>{d}</time><code>{k}</code><div><h3>{html.escape(a)}</h3><p>{html.escape(b)}</p></div></li>' for d, k, a, b in timeline) + '</ol>'
@@ -75,6 +76,54 @@ code = '''<figure class="code"><figcaption>Nouri/Model/MyPlateCalculator.swift</
     <b>return</b> value.isFinite ? value : <b>nil</b>
 }</code></pre></figure>'''
 
+
+# ---------- The security audit (December 13, 2026, at commit f98dec8) ----------
+AUDIT_FIX = '7dbe0bc'
+funnel = [
+    ('12', 'units', 'of related files, each read end to end by its own reviewer'),
+    ('9', 'findings', 'reported, each with the source lines that prove it'),
+    ('9', 'confirmed', 'by a second, independent check of every one'),
+    ('0', 'high or critical', 'every finding was low severity'),
+    ('9', 'fixed', 'in eight issues, each with a regression test'),
+]
+fn = '<ol class="funnel">' + ''.join(
+    f'<li><b>{n}</b><span><em>{h}</em> {html.escape(t)}</span></li>' for n, h, t in funnel) + '</ol>'
+
+findings = [
+    (144, 'Settings lock', 'Quitting the app reset the wait after wrong passwords.', 'The wrong tries and the wait are stored, and no wait runs past 15 minutes.'),
+    (145, 'Settings lock', 'A Keychain that couldn’t be read at launch looked like no password.', 'An unreadable Keychain now keeps settings locked.'),
+    (146, 'Restore', 'A backup file of any size was read into memory.', 'Size and record limits are checked before anything is read.'),
+    (147, 'Restore', 'A date with a huge year could overflow and crash.', 'Years are range-checked before any arithmetic.'),
+    (148, 'Restore', 'A crafted My foods ID could break later restores.', 'IDs must sit in their own safe range.'),
+    (149, 'Restore', 'Restored photos weren’t checked to be images.', 'Each one must be a real image, and big ones are redrawn small.'),
+    (150, 'Restore', 'The preview redid a slow comparison on every redraw.', 'Matching is indexed and runs once.'),
+    (151, 'Photos', 'Library photos were decoded at full size.', 'They are read at no more than 2048 pixels.'),
+]
+tick = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.6 3.4 7.4-8.3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+ledger = ('<h3 class="ledger-title" id="findings-title">The findings, from the audit report to the fix</h3><table class="ledger" aria-labelledby="findings-title">'
+    '<thead><tr><th scope="col">Issue</th><th scope="col">Where</th><th scope="col">What could go wrong</th><th scope="col">The fix</th><th scope="col">Status</th></tr></thead><tbody>'
+    + ''.join(f'<tr><th scope="row"><a href="{GH}/issues/{n}">#{n}</a></th><td data-k="Where">{w}</td><td data-k="What could go wrong">{html.escape(a)}</td><td data-k="The fix">{html.escape(b)}</td>'
+              f'<td data-k="Status"><span class="sev">Low</span><span class="ok">{tick}Fixed</span></td></tr>' for n, w, a, b in findings)
+    + '</tbody></table>')
+
+steps = [
+    ('Split', 'The code was divided into twelve units of related files: the settings lock, backup and restore, photos, the meal log, and so on.'),
+    ('Read', 'A separate reviewer read each unit completely, looking for a real boundary an attacker could cross, not a style checklist.'),
+    ('Check', 'Every finding went to a second checker that hadn’t seen the first one’s reasoning. All nine held up.'),
+    ('Connect', 'A cross-unit pass followed the open questions between units. It found nothing new.'),
+    ('Fix', 'Each finding became a GitHub issue, then a fix with a test, then a note on what changed.'),
+]
+st = '<ol class="steps">' + ''.join(f'<li><h3>{a}</h3><p>{html.escape(b)}</p></li>' for a, b in steps) + '</ol>'
+
+audit_html = f"""<div class="vault"><svg class="vault-shape" aria-hidden="true"><use href="#pebble"/></svg>
+<p class="vault-lede">Before launch, Nouri’s code was audited for security defects. It was run with Claude Code and reviewed by Cyclebyte, the same way the app was built.</p>
+{fn}
+</div>
+<p>Nouri keeps your diary on your iPhone, with no servers or accounts. That rules out a whole category of attacks, so the audit looked at what is left: the settings lock, backups and restores, and photos. A backup file is the one thing that comes into Nouri from outside, so most findings were there.</p>
+{st}
+{ledger}
+<p class="small">The audit read the source; it didn’t run attacks against a live system, because Nouri has none, and it isn’t a substitute for an outside penetration test. Nouri has no third-party dependencies, so there were no packages to check. The fixes are in <a href="{GH}/commit/{AUDIT_FIX}">one commit</a>, and the issues are public.</p>"""
+
 built = [
  ('numbers', 'The numbers', '<p>Measured on December 11, 2026 from the repository, its issues, its CI runs and the development log.</p>' + spec),
  ('story', 'The story', tl),
@@ -86,6 +135,7 @@ built = [
 <li><b>Real sources.</b> The nutrition math comes from the published guidelines, downloaded and read, not remembered. The code cites the source of every formula.</li>
 <li><b>Tests, then eyes.</b> 141 unit tests guard the math and the data, UI tests photograph every screen in light, dark and large text, and the developer tests each build on an iPhone.</li>
 </ul>''' + code),
+ ('audit', 'Audited before launch', audit_html),
  ('v2', 'Version two', '''<p>Nouri is the second version of <b>Portion Size</b>, a food-logging web app first built for the University of Hawaiʻi Cancer Center. Nouri keeps everything the original could do and reimagines it as a native app, with a new identity and many new features.</p>''' + table + '<p class="small">Nouri is an independent creative project by Cyclebyte LLC. It isn’t affiliated with or endorsed by the University of Hawaiʻi.</p>'),
  ('features', 'What’s inside', feat),
  ('stack', 'The stack', stk + f'<p style="margin-top:24px">All of it is open source. <a href="{GH}">Read the code on GitHub</a>.</p>'),
