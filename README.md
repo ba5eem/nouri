@@ -2,6 +2,8 @@
 
 *For the love of food.* A native iOS food diary that celebrates what you eat instead of counting it.
 
+**[Download Nouri on the App Store](https://apps.apple.com/us/app/nouri-by-cyclebyte/id6846930363)** · [nouri.cyclebyte.dev](https://nouri.cyclebyte.dev)
+
 Every meal is a shape. Every day is a still life. Logging a food drops its MyPlate food-group shapes onto today's plate; the nutrition science lives one tap away for anyone curious.
 
 - Native SwiftUI, iOS 17+

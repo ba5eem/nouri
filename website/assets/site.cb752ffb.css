@@ -42,7 +42,7 @@ nav ul.links a{text-decoration:none;color:var(--ink2)}nav ul.links a:hover{color
 .btn.ghost{border:1.5px solid var(--line);background:var(--surface)}
 .btn svg{width:20px;height:20px;flex:none}
 .btn small{display:block;font-size:11px;font-weight:600;opacity:.7;margin-bottom:3px}
-.btn.store{padding:0 22px 0 18px;min-height:56px}
+.btn.store{padding:0 26px;min-height:56px}
 nav .btn{min-height:40px;padding:0 16px;font-size:14px}
 
 /* hero */
@@ -184,8 +184,6 @@ nav a[aria-current=page]{color:var(--ink)}
 .menu ul{display:grid;position:absolute;right:0;top:52px;margin:0;padding:10px;gap:2px;min-width:200px;background:var(--surface);border-radius:20px;box-shadow:0 1px 2px #2020200a,0 16px 32px -8px #2020202e;list-style:none}
 .menu ul a{display:block;padding:10px 14px;border-radius:12px;text-decoration:none;font-weight:600}
 .menu ul a:hover{background:var(--bg)}
-.store{cursor:default}
-.store:hover{transform:none}
 
 /* inner pages */
 .page-head{--tint:var(--butter);background:color-mix(in srgb,var(--tint) 30%,var(--bg));padding-block:clamp(48px,7vw,96px) clamp(40px,5vw,72px);overflow:hidden}

@@ -23,6 +23,7 @@ timeline = [
     ('Dec 11', 'test', 'Screenshot tests in CI', 'XCUITest journeys that log a meal, ask Pip and tour every tab in light, dark and large text. Every push builds the app on macOS, runs the suite and saves the screenshots for review.'),
     ('Dec 11', 'ship', 'This website', 'A mockup approved first, then plain HTML and CSS with no JavaScript, deployed to Azure Static Web Apps by GitHub Actions.'),
     ('Dec 13', 'audit', 'A security audit', 'Before launch, the app’s code was read for security defects, unit by unit, and every finding was checked twice. All nine were low severity, and each became an issue, a fix and a test.'),
+    ('Dec 14', 'launch', 'On the App Store', 'Nouri 1.0 went live on the App Store, free, with the screenshots CI took on the largest iPhone.'),
 ]
 tl = '<ol class="log">' + ''.join(
     f'<li><time>{d}</time><code>{k}</code><div><h3>{html.escape(a)}</h3><p>{html.escape(b)}</p></div></li>' for d, k, a, b in timeline) + '</ol>'

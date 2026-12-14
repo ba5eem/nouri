@@ -23,6 +23,7 @@ def head(title, desc, path, extra=''):
 <meta name="description" content="{desc}">
 <link rel="canonical" href="{url}">
 <meta name="theme-color" content="#F7F2E6">
+<meta name="apple-itunes-app" content="app-id=6846930363">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.png" type="image/png" sizes="64x64">
@@ -53,7 +54,7 @@ def nav(path):
     <a class="brand" href="/" aria-label="Nouri home"><svg class="s" aria-hidden="true"><use href="#pip"/></svg>Nouri</a>
     <ul class="links">{items}</ul>
     <details class="menu"><summary>Menu</summary><ul>{items}<li><a href="/terms/">Terms</a></li><li><a href="/accessibility/">Accessibility</a></li></ul></details>
-    <a class="btn dark" href="/#get"><svg aria-hidden="true"><use href="#apple"/></svg>Get Nouri</a>
+    <a class="btn dark" href="https://apps.apple.com/us/app/nouri-by-cyclebyte/id6846930363">Get Nouri</a>
   </div>
 </nav>
 '''

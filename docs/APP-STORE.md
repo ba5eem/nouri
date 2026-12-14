@@ -1,6 +1,8 @@
 # App Store listing
 
-What to enter in App Store Connect for Nouri 1.0. Character counts are checked against Apple's limits. Every claim here matches the app and the website (nouri.cyclebyte.dev); change both together.
+Nouri 1.0 is live: https://apps.apple.com/us/app/nouri-by-cyclebyte/id6846930363 (app ID 6846930363).
+
+What was entered in App Store Connect for Nouri 1.0. Character counts are checked against Apple's limits. Every claim here matches the app and the website (nouri.cyclebyte.dev); change both together.
 
 ## App information
 
