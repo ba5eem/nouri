@@ -52,7 +52,7 @@ def nav(path):
   <div class="wrap">
     <a class="brand" href="/" aria-label="Nouri home"><svg class="s" aria-hidden="true"><use href="#pip"/></svg>Nouri</a>
     <ul class="links">{items}</ul>
-    <details class="menu"><summary>Menu</summary><ul>{items}<li><a href="/terms/">Terms</a></li></ul></details>
+    <details class="menu"><summary>Menu</summary><ul>{items}<li><a href="/terms/">Terms</a></li><li><a href="/accessibility/">Accessibility</a></li></ul></details>
     <a class="btn dark" href="/#get"><svg aria-hidden="true"><use href="#apple"/></svg>Get Nouri</a>
   </div>
 </nav>
@@ -70,6 +70,7 @@ FOOT = f'''<footer>
       <li><a href="/privacy/">Privacy</a></li>
       <li><a href="/terms/">Terms</a></li>
       <li><a href="/support/">Support</a></li>
+      <li><a href="/accessibility/">Accessibility</a></li>
       <li><a href="{GH}">GitHub</a></li>
     </ul>
   </div>
@@ -239,6 +240,55 @@ write('support/index.html',
       + page_head('How can we help?', 'Quick answers about logging, your plan, Pip and your data.', 'clover', 'var(--veg)', 'var(--veg)')
       + doc(faq, cls='prose faq') + '</main>\n' + FOOT)
 
+# ---------- Accessibility ----------
+a11y = [
+ ('short', 'The short version', '<div class="card"><p>Nouri should be a pleasure for everyone who loves food. The app works with VoiceOver, grows with your text size, honors Reduce Motion, and never relies on color alone. This website is plain, script-free HTML that works with screen readers, keyboards and zoom.</p></div>'),
+ ('seeing', 'Seeing the plate', '''<ul>
+<li><b>Shape and color, together.</b> Every food group has its own shape as well as its own color, so the plate makes sense without telling colors apart.</li>
+<li><b>Readable contrast.</b> Body text meets at least 4.5 : 1 against its background. Text on a colored shape uses that shape’s own deeper ink, never pale text on cream.</li>
+<li><b>Text that grows.</b> Nouri follows your iPhone’s text size, up to the largest accessibility sizes. At those sizes the plate makes room and the meal list comes first, and buttons wrap their labels instead of cutting them off.</li>
+<li><b>Light or dark.</b> Choose Light, Dark (the “evening plate”) or match your iPhone in Me → Look and feel → Appearance.</li>
+</ul>'''),
+ ('voiceover', 'VoiceOver', '''<ul>
+<li><b>The plate in words.</b> VoiceOver describes what’s on today’s plate, such as “fruit, grains, a little dairy”, rather than reading out shapes.</li>
+<li><b>Labels and hints</b> on buttons, shapes, charts and controls, with decorative art hidden so it doesn’t get in the way.</li>
+<li><b>Gestures have alternatives.</b> Long-presses and taps on Pip, the water button and photo tags are also available as VoiceOver actions. The portion dial can be adjusted by swiping up or down.</li>
+<li><b>Spoken updates.</b> Pip’s answers, a glass of water and the celebration after a meal are announced, so you don’t miss what changed.</li>
+<li><b>More time.</b> The banner with Undo after you save a meal stays about twice as long when VoiceOver is on.</li>
+</ul>'''),
+ ('motion', 'Motion and touch', '''<ul>
+<li><b>Reduce Motion.</b> With Reduce Motion on in iPhone Settings, morphs and the gooey transition become short crossfades, the background hills stop, and shapes stop breathing.</li>
+<li><b>Nothing fast.</b> Nothing loops faster than once every four seconds, and nothing flashes.</li>
+<li><b>Haptics you control.</b> Turn them off in Me → Look and feel → Haptics. Nouri never uses a warning or error buzz about food.</li>
+</ul>'''),
+ ('calm', 'A calmer Today', '''<p>Some people prefer fewer things on screen. In Me → Look and feel you can:</p>
+<ul>
+<li>turn on <b>Simpler Today</b>, which leaves just the plate and the Add button,</li>
+<li>hide Pip with <b>Show Pip</b>, or keep Pip but turn off <b>Pip daydreams</b>,</li>
+<li>hide water with <b>Show water</b>.</li>
+</ul>
+<p>Reminders can be paused at any time, and Nouri never uses streaks, red marks or the word “over”.</p>'''),
+ ('website', 'This website', '''<ul>
+<li>Semantic HTML with landmarks, headings in order, and a “Skip to content” link.</li>
+<li>Everything works with a keyboard, with a clearly visible focus outline.</li>
+<li>Screenshots have text descriptions. Decorative shapes are hidden from screen readers.</li>
+<li>No JavaScript, no pop-ups, no autoplaying media. Pages reflow when you zoom or enlarge text.</li>
+<li>Animations stop when your device asks for reduced motion.</li>
+</ul>'''),
+ ('standard', 'Our goal and known limits', '''<p>We aim to meet the Web Content Accessibility Guidelines (WCAG) 2.2 at level AA on this website, and Apple’s accessibility guidance in the app. Nouri hasn’t had an independent accessibility audit yet, so there may be things we’ve missed.</p>
+<p>Known limits today:</p>
+<ul>
+<li>Learn videos play on YouTube, so captions and the player’s accessibility depend on YouTube.</li>
+<li>On Today, the short prompt inside an empty plate stops growing at the very largest text sizes so it fits in the circle. VoiceOver reads it in full.</li>
+</ul>'''),
+ ('feedback', 'Tell us what doesn’t work', f'''<p>If something in Nouri or on this site is hard to use with your setup, we want to know. Please <a href="{GH}/issues/new?title=Accessibility%3A%20&amp;labels=accessibility">open an issue on GitHub</a> and tell us what you were trying to do, your device and iOS version, and any assistive technology you use. Please don’t include personal health details in a public issue.</p>'''),
+]
+write('accessibility/index.html',
+      head('Accessibility · Nouri', 'How Nouri works with VoiceOver, larger text, Reduce Motion and more, how this website is built to be accessible, and how to tell us what doesn’t work.', '/accessibility/')
+      + nav('/accessibility/') + '<main id="main">\n'
+      + page_head('Made for everyone who loves food.', 'How Nouri works with VoiceOver, larger text and Reduce Motion, and what we’re still working on.', 'blossom', 'var(--fruit)', 'var(--blush)', 'Updated December 13, 2026 · Cyclebyte LLC')
+      + doc(a11y) + '</main>\n' + FOOT)
+
 exec(open(D + 'built.py').read())
 
 # ---------- 404 ----------
@@ -257,7 +307,7 @@ css = open(D + 'base.css').read() + open(D + 'extra.css').read()
 for old in glob.glob(OUT + 'assets/site*.css'):
     os.remove(old)
 write('assets/site.css', css)
-pages = ['/', '/about/', '/how-it-was-built/', '/privacy/', '/terms/', '/support/']
+pages = ['/', '/about/', '/how-it-was-built/', '/privacy/', '/terms/', '/support/', '/accessibility/']
 write('sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
       + ''.join(f'  <url><loc>{SITE}{p}</loc><lastmod>2026-12-11</lastmod></url>\n' for p in pages) + '</urlset>\n')
 write('robots.txt', f'User-agent: *\nAllow: /\n\nSitemap: {SITE}/sitemap.xml\n')

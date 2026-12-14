@@ -26,7 +26,7 @@ jobs:
       - name: Check the site
         run: |
           python3 -m json.tool website/staticwebapp.config.json > /dev/null
-          for f in website/index.html website/about/index.html website/privacy/index.html website/terms/index.html website/support/index.html website/404.html; do
+          for f in website/index.html website/about/index.html website/privacy/index.html website/terms/index.html website/support/index.html website/accessibility/index.html website/404.html; do
             test -s "$f" || { echo "::error::$f is missing"; exit 1; }
           done
 

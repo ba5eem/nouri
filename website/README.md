@@ -10,7 +10,7 @@ The pages are generated. Edit the sources in `tools/website/`, then run:
 python3 tools/website/build.py
 ```
 
-- `build.py`: page shells (head, nav, footer) and the About, Privacy, Terms, Support and 404 pages.
+- `build.py`: page shells (head, nav, footer) and the About, Privacy, Terms, Support, Accessibility and 404 pages.
 - `built.py`: the How it was built page. Its figures were measured on December 11, 2026.
 - `home-main.html`: the homepage body.
 - `base.css` and `extra.css`: combined into `assets/site.css`.
