@@ -281,7 +281,7 @@ a11y = [
 <li>Learn videos play on YouTube, so captions and the player’s accessibility depend on YouTube.</li>
 <li>On Today, the short prompt inside an empty plate stops growing at the very largest text sizes so it fits in the circle. VoiceOver reads it in full.</li>
 </ul>'''),
- ('feedback', 'Tell us what doesn’t work', f'''<p>If something in Nouri or on this site is hard to use with your setup, we want to know. Please <a href="{GH}/issues/new?title=Accessibility%3A%20&amp;labels=accessibility">open an issue on GitHub</a> and tell us what you were trying to do, your device and iOS version, and any assistive technology you use. Please don’t include personal health details in a public issue.</p>'''),
+ ('feedback', 'Tell us what doesn’t work', '''<p>If something in Nouri or on this site is hard to use with your setup, we want to know. Please email <a href="mailto:support@cyclebyte.dev?subject=Nouri%20accessibility">support@cyclebyte.dev</a> and tell us what you were trying to do, your device and iOS version, and any assistive technology you use. There’s no need to include personal health details.</p>'''),
 ]
 write('accessibility/index.html',
       head('Accessibility · Nouri', 'How Nouri works with VoiceOver, larger text, Reduce Motion and more, how this website is built to be accessible, and how to tell us what doesn’t work.', '/accessibility/')
